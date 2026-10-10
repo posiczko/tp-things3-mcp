@@ -1,0 +1,18 @@
+# things3-mcp for the ChatGPT desktop app and Codex CLI, which both read
+# ~/.codex/config.toml (or $CODEX_HOME/config.toml).
+# `zig build install-chatgpt` writes the [mcp_servers.things] table for you;
+# this file shows every option. Every `env` entry is optional.
+
+[mcp_servers.things]
+# Absolute path; `zig build install-local` puts the binary here.
+command = "/Users/you/.local/bin/things3-mcp"
+
+[mcp_servers.things.env]
+# 0 turns the audit log of tool calls off (default 1).
+THINGS3_MCP_AUDIT = "1"
+# Where the audit log goes (default $XDG_STATE_HOME/things3-mcp/audit.log).
+THINGS3_MCP_AUDIT_FILE = "/Users/you/.local/state/things3-mcp/audit.log"
+# Base directory for state files (default ~/.local/state).
+XDG_STATE_HOME = "/Users/you/.local/state"
+# Only needed if the Things database isn't found automatically.
+THINGSDB = "/Users/you/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac/ThingsData-XXXXX/Things Database.thingsdatabase/main.sqlite"

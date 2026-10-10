@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "things": {
+      "command": "@THINGS3_MCP@"
+    }
+  }
+}
