@@ -1,5 +1,6 @@
-//! MCP tool definitions and handlers. Tool names, parameters and response
-//! text follow the reference Python server (rossshannon/things3-mcp).
+//! MCP tool definitions and handlers. Tool names and parameters follow the
+//! reference Python server (rossshannon/things3-mcp), as does the response
+//! text, except that it says "to-do" where the reference says "todo".
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -322,7 +323,7 @@ fn getTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result 
     const db = try ctx.database(out);
     const items = try db.tasks(arena, .{ .type = .todo, .project = project });
     try db.loadChecklists(arena, items);
-    return writeTasks(out, items, "No todos found");
+    return writeTasks(out, items, "No to-dos found");
 }
 
 fn getRandomTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
@@ -332,7 +333,7 @@ fn getRandomTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !R
     const db = try ctx.database(out);
     const items = try db.tasks(arena, .{ .type = .todo, .project = project });
     try db.loadChecklists(arena, items);
-    return writeSample(ctx.io, out, items, count, "No todos found");
+    return writeSample(ctx.io, out, items, count, "No to-dos found");
 }
 
 fn getProjects(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
@@ -407,7 +408,7 @@ fn searchTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Resu
     const db = try ctx.database(out);
     const items = try db.tasks(arena, .{ .search = query });
     try db.loadChecklists(arena, items);
-    return writeTasks(out, items, try arena.print("No todos found matching '{s}'", .{query}));
+    return writeTasks(out, items, try arena.print("No to-dos found matching '{s}'", .{query}));
 }
 
 fn searchItems(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
@@ -575,7 +576,7 @@ fn addTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
         .err => return reportFailure(out, outcome),
     };
     const where = location(ctx, arena, out, id) catch "Unknown";
-    try out.print("✅ Successfully created todo: {s} (ID: {s}) in {s}", .{ title, id, where });
+    try out.print("✅ Successfully created to-do: {s} (ID: {s}) in {s}", .{ title, id, where });
     return .ok;
 }
 
@@ -668,7 +669,7 @@ fn updateTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Resul
             return reportFailure(out, outcome);
         }
     }
-    try out.print("✅ Successfully updated todo with ID: {s}", .{id});
+    try out.print("✅ Successfully updated to-do with ID: {s}", .{id});
     return .ok;
 }
 
@@ -1047,6 +1048,15 @@ fn resolveList(args: *Args, db: things.Db, arena: Allocator) !?things.Db.Contain
     return null;
 }
 
+/// Whether `name` is one of Things' own lists, which AppleScript tries
+/// before a project or area of that name.
+fn isBuiltinList(name: []const u8) bool {
+    for ([_][]const u8{ "Inbox", "Today", "Anytime", "Upcoming", "Someday", "Logbook", "Trash" }) |list| {
+        if (std.ascii.eqlIgnoreCase(name, list)) return true;
+    }
+    return false;
+}
+
 fn resolveHeading(args: *Args, db: things.Db, arena: Allocator, project: ?things.Db.Container, heading: []const u8) ![]const u8 {
     const p = project orelse return args.fail("'heading' needs a project: pass list_id or list_title", .{});
     if (p.kind != .project) return args.fail("'heading' needs a project, but the destination is an area", .{});
@@ -1124,7 +1134,7 @@ fn addTodoViaUrl(ctx: *Context, arena: Allocator, args: *Args, out: *Writer, t: 
         return .failed;
     };
     const where = location(ctx, arena, out, id) catch "Unknown";
-    try out.print("✅ Successfully created todo: {s} (ID: {s}) in {s}", .{ t.title, id, where });
+    try out.print("✅ Successfully created to-do: {s} (ID: {s}) in {s}", .{ t.title, id, where });
     return .ok;
 }
 
@@ -1220,6 +1230,13 @@ fn updateTodoViaUrl(ctx: *Context, arena: Allocator, args: *Args, out: *Writer, 
     var heading_id: ?[]const u8 = null;
     var project: ?things.Db.Container = try resolveList(args, db, arena);
     if (u.heading) |h| {
+        // The AppleScript step skips the move when a heading is given, so
+        // `list_name` has to be resolved here.
+        if (project == null) if (try args.string("list_name")) |name| {
+            if (isBuiltinList(name)) return args.fail("'heading' needs a project, but '{s}' is a built-in list", .{name});
+            project = try db.containerByTitle(arena, name) orelse
+                return args.fail("No project or area titled '{s}'. Use get_projects or get_areas.", .{name});
+        };
         if (project == null) if (todo.project_uuid) |p| {
             project = .{ .uuid = p, .kind = .project };
         };
@@ -1273,26 +1290,26 @@ const project_update_when_description = "When to schedule: today, tomorrow, anyt
 const url_note = " Uses the Things URL scheme.";
 
 pub const all = [_]Tool{
-    .{ .name = "get_inbox", .description = "Get todos from Inbox.", .input_schema = no_args, .handler = getInbox },
-    .{ .name = "get_today", .description = "Get todos due today.", .input_schema = no_args, .handler = getToday },
-    .{ .name = "get_upcoming", .description = "Get all upcoming todos (those with a start date in the future).", .input_schema = no_args, .handler = getUpcoming },
+    .{ .name = "get_inbox", .description = "Get incomplete to-dos from the Inbox.", .input_schema = no_args, .handler = getInbox },
+    .{ .name = "get_today", .description = "Get the items Things shows in Today: those scheduled for today or earlier, and unscheduled items whose deadline is today or earlier.", .input_schema = no_args, .handler = getToday },
+    .{ .name = "get_upcoming", .description = "Get all upcoming to-dos (those with a start date in the future).", .input_schema = no_args, .handler = getUpcoming },
     .{
         .name = "get_anytime",
-        .description = "Get all todos from Anytime list. Note that this will return an extensive list of tasks. It is generally recommended to use get_todos with filters or search_todos instead.",
+        .description = "Get all items from the Anytime list, which can contain projects as well as to-dos. This can be a long list; get_todos with a project, or search_todos, is usually a better choice.",
         .input_schema = no_args,
         .handler = getAnytime,
     },
-    .{ .name = "get_random_inbox", .description = "Get a random sample of todos from Inbox.", .input_schema = count_arg, .handler = getRandomInbox },
+    .{ .name = "get_random_inbox", .description = "Get a random sample of to-dos from Inbox.", .input_schema = count_arg, .handler = getRandomInbox },
     .{
         .name = "get_random_anytime",
-        .description = "Get a random sample of items from the Anytime list. The Anytime list can contain both todos and projects.",
+        .description = "Get a random sample of items from the Anytime list. The Anytime list can contain both to-dos and projects.",
         .input_schema = count_arg,
         .handler = getRandomAnytime,
     },
-    .{ .name = "get_someday", .description = "Get todos from Someday list.", .input_schema = no_args, .handler = getSomeday },
+    .{ .name = "get_someday", .description = "Get items from the Someday list that have no start date. Items scheduled for a future date are returned by get_upcoming.", .input_schema = no_args, .handler = getSomeday },
     .{
         .name = "get_logbook",
-        .description = "Get completed todos from Logbook, defaults to last 7 days.",
+        .description = "Get completed items from the Logbook, newest first; defaults to the last 7 days. Canceled items are not included; use search_logbook for those.",
         .input_schema =
         \\{"type":"object","properties":{
         \\"period":{"type":"string","default":"7d","description":"Time period to look back (e.g., '3d', '1w', '2m', '1y'). Defaults to '7d'."},
@@ -1300,31 +1317,31 @@ pub const all = [_]Tool{
         ,
         .handler = getLogbook,
     },
-    .{ .name = "get_trash", .description = "Get trashed todos.", .input_schema = no_args, .handler = getTrash },
+    .{ .name = "get_trash", .description = "Get the items in the Trash.", .input_schema = no_args, .handler = getTrash },
     .{
         .name = "get_todos",
-        .description = "Get todos from Things, optionally filtered by project.",
+        .description = "Get incomplete to-dos, optionally only those in one project (including the ones under its headings).",
         .input_schema =
-        \\{"type":"object","properties":{"project_uuid":{"type":"string","description":"Optional UUID of a specific project to get todos from."}}}
+        \\{"type":"object","properties":{"project_uuid":{"type":"string","description":"Optional UUID of a specific project to get to-dos from."}}}
         ,
         .handler = getTodos,
     },
     .{
         .name = "get_random_todos",
-        .description = "Get a random sample of todos, optionally filtered by project.",
+        .description = "Get a random sample of incomplete to-dos, optionally only from one project.",
         .input_schema =
         \\{"type":"object","properties":{
-        \\"project_uuid":{"type":"string","description":"Optional UUID of a specific project to draw todos from."},
-        \\"count":{"type":"integer","default":5,"description":"Number of todos to return. Defaults to 5."}}}
+        \\"project_uuid":{"type":"string","description":"Optional UUID of a specific project to draw to-dos from."},
+        \\"count":{"type":"integer","default":5,"description":"Number of to-dos to return. Defaults to 5."}}}
         ,
         .handler = getRandomTodos,
     },
     .{
         .name = "get_projects",
-        .description = "Get projects from Things, optionally only those in one area.",
+        .description = "Get open projects, optionally only those in one area.",
         .input_schema =
         \\{"type":"object","properties":{
-        \\"include_items":{"type":"boolean","default":false,"description":"Include tasks within projects."},
+        \\"include_items":{"type":"boolean","default":false,"description":"Also list the titles of the open to-dos in each project."},
         \\"include_completed":{"type":"boolean","default":false,"description":"Also list completed and canceled projects."},
         \\"area_id":{"type":"string","description":"Only projects in this area (takes priority over area_title)."},
         \\"area_title":{"type":"string","description":"Only projects in the area with this exact title."}}}
@@ -1334,40 +1351,40 @@ pub const all = [_]Tool{
     .{
         .name = "get_areas",
         .description = "Get all areas from Things. Use these names when assigning a task or project to an area.",
-        .input_schema = include_items_arg ++ "Include projects and tasks within areas.\"}}}",
+        .input_schema = include_items_arg ++ "Also list the titles of the open projects and to-dos in each area.\"}}}",
         .handler = getAreas,
     },
     .{
         .name = "get_tags",
-        .description = "Get all tags.",
-        .input_schema = include_items_arg ++ "Include items tagged with each tag.\"}}}",
+        .description = "Get all tags, with their keyboard shortcut and, for nested tags, their parent.",
+        .input_schema = include_items_arg ++ "Also list the titles of the open to-dos carrying each tag.\"}}}",
         .handler = getTags,
     },
     .{
         .name = "get_tagged_items",
-        .description = "Get items with a specific tag.",
+        .description = "Get incomplete to-dos that carry a specific tag.",
         .input_schema =
-        \\{"type":"object","properties":{"tag":{"type":"string","description":"Tag title to filter by"}},"required":["tag"]}
+        \\{"type":"object","properties":{"tag":{"type":"string","description":"Exact title of the tag"}},"required":["tag"]}
         ,
         .handler = getTaggedItems,
     },
     .{
         .name = "search_todos",
-        .description = "Search todos by title or notes.",
+        .description = "Search incomplete items by title, notes or area name. Matching ignores case for ASCII letters. Results can include projects and headings as well as to-dos.",
         .input_schema =
-        \\{"type":"object","properties":{"query":{"type":"string","description":"Search term to look for in todo titles and notes"}},"required":["query"]}
+        \\{"type":"object","properties":{"query":{"type":"string","description":"Text to look for in titles, notes and area names"}},"required":["query"]}
         ,
         .handler = searchTodos,
     },
     .{
         .name = "search_advanced",
-        .description = "Advanced todo search with multiple filters.",
+        .description = "Search items by status, type, start date, deadline, tag and area. All filters are optional and combined with AND.",
         .input_schema =
         \\{"type":"object","properties":{
-        \\"status":{"type":"string","enum":["incomplete","completed","canceled"],"description":"Filter by todo status. Defaults to incomplete."},
+        \\"status":{"type":"string","enum":["incomplete","completed","canceled"],"description":"Filter by to-do status. Defaults to incomplete."},
         \\"start_date":{"type":"string","description":"Filter by start date: YYYY-MM-DD, optionally prefixed by <, <=, >, >= or =; or 'future' / 'past'."},
         \\"deadline":{"type":"string","description":"Filter by deadline: YYYY-MM-DD, optionally prefixed by <, <=, >, >= or =; or 'future' / 'past'."},
-        \\"tag":{"type":"string","description":"Filter by tag"},
+        \\"tag":{"type":"string","description":"Filter by exact tag title"},
         \\"area":{"type":"string","description":"Filter by area UUID"},
         \\"type":{"type":"string","enum":["to-do","project","heading"],"description":"Filter by item type. Defaults to to-do."}}}
         ,
@@ -1375,16 +1392,16 @@ pub const all = [_]Tool{
     },
     .{
         .name = "add_todo",
-        .description = "Create a new todo in Things.",
+        .description = "Create a new to-do in Things.",
         .input_schema =
         \\{"type":"object","properties":{
-        \\"title":{"type":"string","description":"Title of the todo"},
-        \\"notes":{"type":"string","description":"Notes for the todo"},
+        \\"title":{"type":"string","description":"Title of the to-do"},
+        \\"notes":{"type":"string","description":"Notes for the to-do"},
         \\"when":{"type":"string","description":"
         ++ when_description ++
             \\"},
-            \\"deadline":{"type":"string","description":"Deadline for the todo (YYYY-MM-DD)"},
-            \\"tags":{"type":"array","items":{"type":"string"},"description":"Tags to apply to the todo.
+            \\"deadline":{"type":"string","description":"Deadline for the to-do (YYYY-MM-DD)"},
+            \\"tags":{"type":"array","items":{"type":"string"},"description":"Names of existing tags to apply to the to-do.
         ++ " " ++ tags_description ++
             \\"},
             \\"list_id":{"type":"string","description":"ID of project/area to add to (takes priority over list_title if both provided)"},
@@ -1413,13 +1430,13 @@ pub const all = [_]Tool{
         ++ when_description ++
             \\"},
             \\"deadline":{"type":"string","description":"Deadline for the project (YYYY-MM-DD)"},
-            \\"tags":{"type":"array","items":{"type":"string"},"description":"Tags to apply to the project.
+            \\"tags":{"type":"array","items":{"type":"string"},"description":"Names of existing tags to apply to the project.
         ++ " " ++ tags_description ++
             \\"},
-            \\"area_id":{"type":"string","description":"ID of area to add to"},
+            \\"area_id":{"type":"string","description":"ID of area to add to (takes priority over area_title)"},
             \\"area_title":{"type":"string","description":"Title of area to add to (must exactly match an existing area title; look them up with get_areas)"},
-            \\"todos":{"type":"array","items":{"type":"string"},"description":"Initial todos to create in the project, above any headings"},
-            \\"headings":{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"object","properties":{"title":{"type":"string"},"todos":{"type":"array","items":{"type":"string"}}},"required":["title"]}]},"description":"Headings to create, each a title or {title, todos} with to-dos to put under it.
+            \\"todos":{"type":"array","items":{"type":"string"},"description":"Initial to-dos to create in the project, above any headings"},
+            \\"headings":{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"object","properties":{"title":{"type":"string"},"todos":{"type":"array","items":{"type":"string"}}},"required":["title"]}]},"description":"Headings to create, each a title or {title, to-dos} with to-dos to put under it.
         ++ url_note ++
             \\"}},
             \\"required":["title"]}
@@ -1428,10 +1445,10 @@ pub const all = [_]Tool{
     },
     .{
         .name = "update_todo",
-        .description = "Update an existing todo in Things.",
+        .description = "Update an existing to-do in Things.",
         .input_schema =
         \\{"type":"object","properties":{
-        \\"id":{"type":"string","description":"ID of the todo to update."},
+        \\"id":{"type":"string","description":"ID of the to-do to update."},
         \\"title":{"type":"string","description":"New title."},
         \\"notes":{"type":["string","null"],"description":"New notes; null clears them."},
         \\"when":{"type":["string","null"],"description":"
@@ -1443,15 +1460,15 @@ pub const all = [_]Tool{
             \\"},
             \\"completed":{"type":"boolean","description":"Mark as completed (true) or reopen (false)."},
             \\"canceled":{"type":"boolean","description":"Mark as canceled (true) or reopen (false)."},
-            \\"list_id":{"type":"string","description":"ID of project/area to move the todo to (takes priority over list_name if both provided)."},
-            \\"list_name":{"type":"string","description":"Name of built-in list, project, or area to move the todo to. For built-in lists use: Inbox, Today, Anytime, Someday. For projects or areas, use the exact name."},
+            \\"list_id":{"type":"string","description":"ID of project/area to move the to-do to (takes priority over list_name if both provided)."},
+            \\"list_name":{"type":"string","description":"Name of built-in list, project, or area to move the to-do to. For built-in lists use: Inbox, Today, Anytime, Someday, Trash. For projects or areas, use the exact name."},
             \\"checklist_items":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Replace the checklist with these items; an empty array clears it.
         ++ url_note ++
             \\"},
             \\"append_checklist_items":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Checklist items to add at the end.
         ++ url_note ++
             \\"},
-            \\"heading":{"type":"string","description":"Title of a heading to move the to-do under: in its current project, or in the project given by list_id.
+            \\"heading":{"type":"string","description":"Title of a heading to move the to-do under: in its current project, or in the project given by list_id or list_name.
         ++ url_note ++
             \\"},
             \\"reminder_time":{"type":"string","description":"Reminder time HH:MM (24-hour), on the day given by 'when' or the to-do's current start date.
@@ -1487,12 +1504,12 @@ pub const all = [_]Tool{
     },
     .{
         .name = "show_item",
-        .description = "Show a specific item or list in Things.",
+        .description = "Get one item by ID (a to-do, project, area or tag, with its contents), or the items of a built-in list. Nothing is opened in the Things app.",
         .input_schema =
         \\{"type":"object","properties":{
         \\"id":{"type":"string","description":"ID of item to show, or one of: inbox, today, upcoming, anytime, someday, logbook, trash"},
-        \\"query":{"type":"string","description":"Optional text filter applied to titles and notes of a built-in list"},
-        \\"filter_tags":{"type":"array","items":{"type":"string"},"description":"Optional tags that items of a built-in list must all carry.
+        \\"query":{"type":"string","description":"Optional text filter applied to titles and notes of a built-in list (not applied to logbook)"},
+        \\"filter_tags":{"type":"array","items":{"type":"string"},"description":"Optional tags that items of a built-in list must all carry (not applied to logbook).
         ++ " " ++ tags_description ++
             \\"}},
             \\"required":["id"]}
@@ -1501,15 +1518,15 @@ pub const all = [_]Tool{
     },
     .{
         .name = "search_items",
-        .description = "Search for items in Things.",
+        .description = "Search incomplete items by title, notes or area name. Same search as search_todos.",
         .input_schema =
-        \\{"type":"object","properties":{"query":{"type":"string","description":"Search query"}},"required":["query"]}
+        \\{"type":"object","properties":{"query":{"type":"string","description":"Text to look for in titles, notes and area names"}},"required":["query"]}
         ,
         .handler = searchItems,
     },
     .{
         .name = "get_recent",
-        .description = "Get recently created items.",
+        .description = "Get incomplete to-dos and projects created within a period, newest first.",
         .input_schema =
         \\{"type":"object","properties":{"period":{"type":"string","description":"Time period (e.g., '3d', '1w', '2m', '1y')"}},"required":["period"]}
         ,
@@ -1622,6 +1639,12 @@ pub const all = [_]Tool{
         .handler = deleteTags,
     },
 };
+
+test "isBuiltinList ignores case and leaves project names alone" {
+    try std.testing.expect(isBuiltinList("today"));
+    try std.testing.expect(isBuiltinList("Trash"));
+    try std.testing.expect(!isBuiltinList("Today's errands"));
+}
 
 test "every input schema is valid JSON" {
     for (all) |tool| {

@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-07
+- **Amended:** 2026-10-09 (step 3 of the decision now describes the
+  fingerprint check that confirms updates)
 
 ## Context
 
@@ -51,9 +53,12 @@ To make up for the URL scheme's lack of feedback:
    read-only database for an item with that title, of that type, created
    since just before the call. Its ID is returned exactly as on the AppleScript
    path.
-3. **Confirm updates in the database.** After `update`, poll the item's
-   modification time. If it doesn't change, report that Things ignored the
-   request (most likely because Things URLs are disabled).
+3. **Confirm updates in the database.** Before `update`, read a fingerprint
+   of the item: its modification time, project, heading, start date, start
+   bucket, reminder time and checklist items (ID, title and status of each).
+   After `update`, poll until the fingerprint differs. If it doesn't change,
+   report that Things ignored the request (most likely because Things URLs
+   are disabled, or because the item already had exactly those values).
 4. **Open in the background** with `open -g`, so Things doesn't come to the
    front.
 

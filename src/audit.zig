@@ -28,9 +28,9 @@ pub const string_max = 512;
 /// Tools whose results are logged in full (after cutting): they change
 /// Things, and their results name what changed rather than list contents.
 const changing_tools = [_][]const u8{
-    "add_todo",       "add_project",    "update_todo",  "update_project",
+    "add_todo",       "add_project",      "update_todo",  "update_project",
     "complete_items", "uncomplete_items", "delete_items", "move_todos",
-    "add_tags",       "remove_tags",    "create_area",  "delete_areas",
+    "add_tags",       "remove_tags",      "create_area",  "delete_areas",
     "create_tag",     "delete_tags",
 };
 
@@ -238,10 +238,10 @@ test "entry: a change is logged with its arguments and full result" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const args = try parseArgs(a, "{\"title\":\"Buy milk\",\"when\":\"today\"}");
-    const line = try entry(a, 1791499267, 38, "add_todo", args, .{ .ok = "✅ Successfully created todo: Buy milk (ID: abc) in Inbox" });
+    const line = try entry(a, 1791499267, 38, "add_todo", args, .{ .ok = "✅ Successfully created to-do: Buy milk (ID: abc) in Inbox" });
     try testing.expectEqualStrings(
         "{\"ts\":\"2026-10-08T22:41:07Z\",\"tool\":\"add_todo\",\"args\":{\"title\":\"Buy milk\",\"when\":\"today\"}," ++
-            "\"outcome\":\"ok\",\"result\":\"✅ Successfully created todo: Buy milk (ID: abc) in Inbox\",\"ms\":38}",
+            "\"outcome\":\"ok\",\"result\":\"✅ Successfully created to-do: Buy milk (ID: abc) in Inbox\",\"ms\":38}",
         line,
     );
 }

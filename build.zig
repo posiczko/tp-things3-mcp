@@ -92,7 +92,8 @@ fn addClientSteps(b: *std.Build, home: []const u8, installed_bin: []const u8, in
 
     // Claude Code: through its own CLI, at user scope. add-json refuses to
     // overwrite, so any previous registration is removed first.
-    const code = b.addSystemCommand(&.{ "/bin/sh", "-c",
+    const code = b.addSystemCommand(&.{
+        "/bin/sh", "-c",
         \\set -e
         \\command -v claude >/dev/null || { echo "claude (Claude Code) is not on PATH" >&2; exit 1; }
         \\name=$("$0" name "$1")
@@ -106,7 +107,8 @@ fn addClientSteps(b: *std.Build, home: []const u8, installed_bin: []const u8, in
     code.step.dependOn(install_local);
     b.step("install-claude-code", "Install the server and register it with Claude Code (user scope)").dependOn(&code.step);
 
-    const code_off = b.addSystemCommand(&.{ "/bin/sh", "-c",
+    const code_off = b.addSystemCommand(&.{
+        "/bin/sh", "-c",
         \\set -e
         \\command -v claude >/dev/null || { echo "claude (Claude Code) is not on PATH" >&2; exit 1; }
         \\claude mcp remove --scope user "$("$0" name "$1")"
