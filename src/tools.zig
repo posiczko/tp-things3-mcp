@@ -30,7 +30,15 @@ pub const Context = struct {
     /// Things has never been launched.
     fn database(ctx: *Context, out: *Writer) !things.Db {
         if (ctx.db) |db| return db;
-        const path = try things.Db.locate(ctx.gpa, ctx.io, ctx.environ);
+        const path = things.Db.locate(ctx.gpa, ctx.io, ctx.environ) catch |err| switch (err) {
+            error.ContainerAccessDenied => {
+                try out.writeAll("Error: macOS denied access to the Things database. The app that launched this server " ++
+                    "is not allowed to read data from other apps. Grant it Full Disk Access in System Settings > " ++
+                    "Privacy & Security, then restart it.");
+                return error.Reported;
+            },
+            else => |e| return e,
+        };
         defer ctx.gpa.free(path);
         ctx.db = things.Db.open(path) catch {
             try out.print("Error: could not open the Things database at {s}. Set THINGSDB to its path if it lives elsewhere.", .{path});

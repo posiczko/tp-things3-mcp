@@ -308,9 +308,17 @@ pub const Db = struct {
         db.conn.close();
     }
 
+    pub const LocateError = error{
+        HomeNotSet,
+        /// The Things group container exists but the OS refused access to
+        /// it. On macOS this is the privacy system (TCC) denying the host
+        /// app access to another app's data.
+        ContainerAccessDenied,
+    } || Allocator.Error || Io.Cancelable;
+
     /// Finds the database: `$THINGSDB`, then the Things 3.15.16+ location
     /// (`ThingsData-*`), then the older fixed location.
-    pub fn locate(gpa: Allocator, io: Io, environ: *const std.process.Environ.Map) ![:0]const u8 {
+    pub fn locate(gpa: Allocator, io: Io, environ: *const std.process.Environ.Map) LocateError![:0]const u8 {
         if (environ.get("THINGSDB")) |path| return gpa.dupeSentinel(u8, path, 0);
         const home = environ.get("HOME") orelse return error.HomeNotSet;
 
@@ -321,14 +329,30 @@ pub const Db = struct {
             var dir = dir_const;
             defer dir.close(io);
             var it = dir.iterate();
-            while (try it.next(io)) |entry| {
+            while (it.next(io) catch |err| switch (err) {
+                error.Canceled => |e| return e,
+                error.AccessDenied, error.PermissionDenied => return error.ContainerAccessDenied,
+                else => null,
+            }) |entry| {
                 if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "ThingsData-")) continue;
                 const candidate = try std.fs.path.joinZ(gpa, &.{ container, entry.name, db_relative });
                 if (Io.Dir.accessAbsolute(io, candidate, .{})) |_| {
                     return candidate;
-                } else |_| gpa.free(candidate);
+                } else |err| {
+                    gpa.free(candidate);
+                    switch (err) {
+                        error.Canceled => |e| return e,
+                        error.AccessDenied, error.PermissionDenied => return error.ContainerAccessDenied,
+                        else => {},
+                    }
+                }
             }
-        } else |_| {}
+        } else |err| switch (err) {
+            error.Canceled => |e| return e,
+            error.AccessDenied, error.PermissionDenied => return error.ContainerAccessDenied,
+            // Missing container or anything else: try the older location.
+            else => {},
+        }
 
         return std.fs.path.joinZ(gpa, &.{ container, db_relative });
     }
@@ -708,4 +732,40 @@ test "DateFilter.parse handles comparison prefixes" {
     const f = DateFilter.parse("<=2021-03-28").?;
     try std.testing.expectEqual(DateFilter.Op.le, f.compare.op);
     try std.testing.expect(DateFilter.parse("~2021-03-28") == null);
+}
+
+test "locate reports a container the OS will not let us read" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var home_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const home = home_buf[0..try tmp.dir.realPath(io, &home_buf)];
+
+    try tmp.dir.createDirPath(io, "Library/Group Containers");
+    try tmp.dir.createDir(io, group_container, @fromBackingInt(0));
+    defer tmp.dir.setFilePermissions(io, group_container, @fromBackingInt(0o755), .{}) catch {};
+
+    var environ: std.process.Environ.Map = .init(gpa);
+    defer environ.deinit();
+    try environ.put("HOME", home);
+
+    try std.testing.expectError(error.ContainerAccessDenied, Db.locate(gpa, io, &environ));
+}
+
+test "locate falls back to the older location when there is no container" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var home_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const home = home_buf[0..try tmp.dir.realPath(io, &home_buf)];
+
+    var environ: std.process.Environ.Map = .init(gpa);
+    defer environ.deinit();
+    try environ.put("HOME", home);
+
+    const path = try Db.locate(gpa, io, &environ);
+    defer gpa.free(path);
+    try std.testing.expect(std.mem.endsWith(u8, path, group_container ++ "/" ++ db_relative));
 }
