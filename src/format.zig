@@ -43,6 +43,36 @@ pub fn project(w: *Writer, arena: Allocator, db: things.Db, p: things.Task, incl
     }
 }
 
+/// A project's to-dos as Things shows them: those without a heading first,
+/// then each heading with its to-dos. Empty headings are listed too. A to-do
+/// whose heading is not in `headings` is listed with those without one, so
+/// nothing is dropped.
+pub fn projectItems(w: *Writer, headings: []const things.Task, todos: []const things.Task) Writer.Error!void {
+    var loose_started = false;
+    for (todos) |t| {
+        if (t.heading_uuid) |h| if (hasHeading(headings, h)) continue;
+        if (!loose_started) {
+            try w.writeAll("\n\nTasks:");
+            loose_started = true;
+        }
+        try w.print("\n- {s}", .{t.title});
+    }
+    for (headings) |h| {
+        try w.print("\n\nHeading: {s}", .{h.title});
+        for (todos) |t| {
+            const under = t.heading_uuid orelse continue;
+            if (std.mem.eql(u8, under, h.uuid)) try w.print("\n- {s}", .{t.title});
+        }
+    }
+}
+
+fn hasHeading(headings: []const things.Task, uuid: []const u8) bool {
+    for (headings) |h| {
+        if (std.mem.eql(u8, h.uuid, uuid)) return true;
+    }
+    return false;
+}
+
 pub fn area(w: *Writer, arena: Allocator, db: things.Db, a: things.Area, include_items: bool) !void {
     try w.print("Title: {s}\nUUID: {s}", .{ a.title, a.uuid });
     if (include_items) {
@@ -130,4 +160,71 @@ test "todo renders the reference layout" {
         \\  ✓ milk
         \\  □ eggs
     , w.buffered());
+}
+
+fn testTask(uuid: []const u8, task_type: things.TaskType, title: []const u8, heading_uuid: ?[]const u8) things.Task {
+    return .{
+        .uuid = uuid,
+        .type = task_type,
+        .title = title,
+        .status = .incomplete,
+        .start = .anytime,
+        .notes = null,
+        .area_uuid = null,
+        .area_title = null,
+        .project_uuid = "P",
+        .project_title = "Project",
+        .heading_title = null,
+        .heading_uuid = heading_uuid,
+        .start_date = null,
+        .deadline = null,
+        .stop_date = null,
+        .created = null,
+        .today_index = null,
+        .reminder_time = null,
+        .tags = &.{},
+        .has_checklist = false,
+    };
+}
+
+test "projectItems groups to-dos under their headings in Things order" {
+    var buf: [512]u8 = undefined;
+    var w: Writer = .fixed(&buf);
+    const headings = [_]things.Task{
+        testTask("H1", .heading, "Prepare", null),
+        testTask("H2", .heading, "Empty", null),
+        testTask("H3", .heading, "Install", null),
+    };
+    const todos = [_]things.Task{
+        testTask("T1", .todo, "Install OS", "H3"),
+        testTask("T2", .todo, "Loose one", null),
+        testTask("T3", .todo, "Buy cables", "H1"),
+        testTask("T4", .todo, "Under a missing heading", "GONE"),
+        testTask("T5", .todo, "Configure", "H3"),
+    };
+    try projectItems(&w, &headings, &todos);
+    try std.testing.expectEqualStrings(
+        \\
+        \\
+        \\Tasks:
+        \\- Loose one
+        \\- Under a missing heading
+        \\
+        \\Heading: Prepare
+        \\- Buy cables
+        \\
+        \\Heading: Empty
+        \\
+        \\Heading: Install
+        \\- Install OS
+        \\- Configure
+    , w.buffered());
+}
+
+test "projectItems without headings keeps the flat task list" {
+    var buf: [128]u8 = undefined;
+    var w: Writer = .fixed(&buf);
+    const todos = [_]things.Task{ testTask("T1", .todo, "One", null), testTask("T2", .todo, "Two", null) };
+    try projectItems(&w, &.{}, &todos);
+    try std.testing.expectEqualStrings("\n\nTasks:\n- One\n- Two", w.buffered());
 }

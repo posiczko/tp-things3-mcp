@@ -116,6 +116,7 @@ pub const Task = struct {
     project_uuid: ?[]const u8,
     project_title: ?[]const u8,
     heading_title: ?[]const u8,
+    heading_uuid: ?[]const u8 = null,
     /// ISO date (YYYY-MM-DD).
     start_date: ?[]const u8,
     /// ISO date (YYYY-MM-DD).
@@ -288,7 +289,8 @@ const task_select =
     \\     SELECT TAG.title AS t FROM TMTaskTag TT JOIN TMTag TAG ON TAG.uuid = TT.tags
     \\     WHERE TT.tasks = TASK.uuid ORDER BY TAG."index")),
     \\  EXISTS (SELECT 1 FROM TMChecklistItem CI WHERE CI.task = TASK.uuid),
-    \\  CASE WHEN TASK.reminderTime THEN printf('%02d:%02d', (TASK.reminderTime >> 26) & 31, (TASK.reminderTime >> 20) & 63) END
+    \\  CASE WHEN TASK.reminderTime THEN printf('%02d:%02d', (TASK.reminderTime >> 26) & 31, (TASK.reminderTime >> 20) & 63) END,
+    \\  HEADING.uuid
     \\FROM TMTask TASK
     \\LEFT JOIN TMTask PROJECT ON TASK.project = PROJECT.uuid
     \\LEFT JOIN TMArea AREA ON TASK.area = AREA.uuid
@@ -473,6 +475,7 @@ pub const Db = struct {
                 .tags = tag_list,
                 .has_checklist = (stmt.int(17) orelse 0) != 0,
                 .reminder_time = try stmt.text(arena, 18),
+                .heading_uuid = try stmt.text(arena, 19),
             });
         }
         return result.items;

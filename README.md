@@ -421,15 +421,33 @@ Tasks:
 - Renew passport
 ```
 
+In `show_item`, a project's to-dos are grouped as Things shows them: to-dos without a heading first, then each
+heading with its to-dos. Headings without open to-dos are listed too.
+
+```text
+Title: Kitchen remodel
+UUID: W9gbT2svx2Tw7MfwmGkXjG
+Area: Home
+
+Tasks:
+- Set a budget
+
+Heading: Design
+- Pick cabinets
+- Choose worktop
+
+Heading: Build
+```
+
 ### Search
 
 | Tool | Parameters | Notes |
 |------|------------|-------|
 | `search_todos` | `query` (required) | Incomplete items whose title, notes or area name contains the text. Matching ignores case for ASCII letters. Results can include projects and headings as well as to-dos. |
 | `search_items` | `query` (required) | The same search as `search_todos` |
-| `search_advanced` | `status`, `start_date`, `deadline`, `tag`, `area`, `type` | All optional, combined with AND. `status` is `incomplete` (default), `completed` or `canceled`. `type` is `to-do` (default), `project` or `heading`. `area` is an area UUID. |
+| `search_advanced` | `status`, `start_date`, `deadline`, `tag`, `area`, `project_uuid`, `type` | All optional, combined with AND. `status` is `incomplete` (default), `completed` or `canceled`. `type` is `to-do` (default), `project` or `heading`. `area` is an area UUID. `project_uuid` keeps items in that project, including to-dos under its headings; an ID that is not a project is an error. |
 | `get_recent` | `period` (required) | Incomplete to-dos and projects created within the period, newest first |
-| `show_item` | `id` (required), `query`, `filter_tags` | One item by UUID, or a built-in list by name |
+| `show_item` | `id` (required), `query`, `filter_tags` | One item by UUID, or a built-in list by name. A project is shown with its open to-dos grouped under their headings. |
 
 `search_advanced` examples:
 
@@ -445,6 +463,9 @@ Tasks:
 
 // Canceled to-dos in one area
 { "name": "search_advanced", "arguments": { "status": "canceled", "area": "A4NstQgmdN3dRoZMjtys58" } }
+
+// The headings of one project
+{ "name": "search_advanced", "arguments": { "type": "heading", "project_uuid": "W9gbT2svx2Tw7MfwmGkXjG" } }
 ```
 
 `show_item` examples:
@@ -953,8 +974,11 @@ Compared with rossshannon/things3-mcp:
 - `tags: []` clears tags, and `completed: false` or `canceled: false` reopens an
   item.
 - `null` clears `notes`, `deadline` and `when` in the update tools.
-- `search_advanced` applies `start_date` as a date filter and honours `type`.
+- `search_advanced` applies `start_date` as a date filter, honours `type`, and
+  takes a `project_uuid` filter.
 - `show_item` applies `query` and `filter_tags` to built-in lists.
+- `show_item` groups a project's to-dos under their headings and lists empty
+  headings.
 - To-dos under a project heading show their project and heading.
 - Failures set `isError` in the MCP result.
 - Replies say "to-do" where the reference says "todo".

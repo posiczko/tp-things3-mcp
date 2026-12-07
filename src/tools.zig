@@ -440,6 +440,8 @@ fn searchAdvanced(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !R
     query.deadline = try args.dateFilter("deadline");
     query.tag = try args.string("tag");
     query.area = try args.string("area");
+    query.project = try args.string("project_uuid");
+    try validateProject(ctx, arena, out, query.project);
 
     const db = try ctx.database(out);
     const items = try db.tasks(arena, query);
@@ -481,7 +483,12 @@ fn showItem(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result 
 
     if (try db.task(arena, id)) |t| {
         switch (t.type) {
-            .project => try format.project(out, arena, db, t, true),
+            .project => {
+                try format.project(out, arena, db, t, false);
+                const headings = try db.tasks(arena, .{ .type = .heading, .project = t.uuid });
+                const todos = try db.tasks(arena, .{ .type = .todo, .project = t.uuid });
+                try format.projectItems(out, headings, todos);
+            },
             .todo, .heading => try format.todo(out, t),
         }
         return .ok;
@@ -1386,7 +1393,7 @@ pub const all = [_]Tool{
     },
     .{
         .name = "search_advanced",
-        .description = "Search items by status, type, start date, deadline, tag and area. All filters are optional and combined with AND.",
+        .description = "Search items by status, type, start date, deadline, tag, area and project. All filters are optional and combined with AND. With type heading and project_uuid, lists the headings of that project.",
         .input_schema =
         \\{"type":"object","properties":{
         \\"status":{"type":"string","enum":["incomplete","completed","canceled"],"description":"Filter by to-do status. Defaults to incomplete."},
@@ -1394,6 +1401,7 @@ pub const all = [_]Tool{
         \\"deadline":{"type":"string","description":"Filter by deadline: YYYY-MM-DD, optionally prefixed by <, <=, >, >= or =; or 'future' / 'past'."},
         \\"tag":{"type":"string","description":"Filter by exact tag title"},
         \\"area":{"type":"string","description":"Filter by area UUID"},
+        \\"project_uuid":{"type":"string","description":"Filter by project UUID: items in that project, including to-dos under its headings."},
         \\"type":{"type":"string","enum":["to-do","project","heading"],"description":"Filter by item type. Defaults to to-do."}}}
         ,
         .handler = searchAdvanced,
