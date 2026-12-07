@@ -289,6 +289,8 @@ produce. `<id>` stands for a UUID returned by an earlier call.
 | "What have I added in the last 3 days?" | `get_recent { "period": "3d" }` |
 | "Mark the *Kitchen remodel* project done." | `get_projects`, then `update_project { "id": "<id>", "completed": true }` |
 | "Throw away *Old idea* and *Older idea*." | `delete_items { "ids": ["<id>", "<id>"] }` |
+| "Show me the Wedding project." | `get_projects`, then `show_item { "id": "<id>" }`, which lists the to-dos under their headings |
+| "What headings does the Wedding project have?" | `search_advanced { "type": "heading", "project_uuid": "<id>" }` |
 
 Area, project and tag names must match exactly, including case and punctuation.
 `get_areas`, `get_projects` and `get_tags` return the exact names.
@@ -910,7 +912,13 @@ Call `get_projects` or `get_areas` and use the exact title, or pass `list_id`.
 - Areas and tags cannot be renamed.
 - `update_project` cannot set a reminder or move a project to This Evening.
 - Headings can be created only together with a new project (`add_project`).
-  Existing headings cannot be renamed, moved or deleted.
+  A heading cannot be added to an existing project, and existing headings
+  cannot be renamed, moved or deleted. Things offers no way to do this:
+  its AppleScript dictionary has no headings, and its URL scheme creates
+  headings only inside a new project. Two undocumented `json` requests were
+  tested with Things 3.25 and ignored: a project `update` with a heading in
+  `items`, and a heading object with a `list-id`. To add a heading, create it
+  in Things; `add_todo` and `update_todo` can then put to-dos under it.
 - Changing the checklist, heading or reminder of an existing to-do requires
   Enable Things URLs.
 - A URL-scheme creation is identified afterwards by its title and creation time.

@@ -8,7 +8,7 @@ const tools = @import("tools.zig");
 const audit = @import("audit.zig");
 
 pub const server_name = "things3-mcp";
-pub const server_version = "0.1.0";
+pub const server_version = "0.2.0";
 const instructions = "Interact with the Things 3 task management app";
 
 /// Newest first. We answer with the client's version when we know it,

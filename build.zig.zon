@@ -1,6 +1,6 @@
 .{
     .name = .things3_mcp,
-    .version = "0.1.0",
+    .version = "0.2.0",
     .fingerprint = 0x3a7f90e23fc9b157,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{},
