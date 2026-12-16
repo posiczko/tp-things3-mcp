@@ -1,5 +1,15 @@
 const std = @import("std");
 
+// The server advertises `server_version` to clients, so it has to match the
+// package version. A mismatch fails every `zig build` command.
+comptime {
+    const package = @import("build.zig.zon").version;
+    const advertised = @import("src/mcp.zig").server_version;
+    if (!std.mem.eql(u8, package, advertised)) {
+        @compileError("version mismatch: build.zig.zon has " ++ package ++ ", but server_version in src/mcp.zig is " ++ advertised);
+    }
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});

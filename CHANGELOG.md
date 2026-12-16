@@ -4,6 +4,14 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-16
+
+### Changed
+
+- `add_todo`, `add_project`, `update_todo` and `update_project` refuse arguments
+  that try to set a repeat, such as `repeat` or `recurrence`, where they used to
+  ignore them. Their descriptions say that a repeat has to be set in Things.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

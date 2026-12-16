@@ -6,6 +6,10 @@ as Claude Desktop, Claude Code or ChatGPT read and change your to-dos, projects,
 areas and tags. The server is a single Zig binary of about 0.8 MB with no runtime
 and no package dependencies.
 
+If you find this project helpful, consider supporting its development:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/posiczko)
+
 ## Contents
 
 - [Overview](#overview)
@@ -786,6 +790,7 @@ For this reason both tools refuse these cases unless `force` is `true`.
 | `Error: 'heading' needs a project, but 'Today' is a built-in list` | `update_todo` was given `heading` together with a `list_name` that is not a project |
 | `Error: 'reminder_time' needs a day: also pass 'when' …` | A reminder needs `when` set to a day or, for `update_todo`, an existing start date |
 | `Error: '…' is a repeating to-do, and Things does not allow changing 'when' or the reminder of one. …` | `update_todo` was asked to reschedule a repeating to-do. Change its schedule in Things. |
+| `Error: 'repeat' is not supported: Things does not let other apps set a repeat. …` | Nothing was changed. See [Limitations](#limitations). |
 | `Error: No project or area titled 'Webiste'. …` | A URL-scheme request named a project or area that does not exist |
 | `Completed 2 of 3 items. Failed: …` | A batch tool changed some items; the listed ones were skipped |
 | `Error: Area 'Home' already exists (ID: …)` | `create_area` and `create_tag` do not create duplicates |
@@ -916,6 +921,12 @@ Call `get_projects` or `get_areas` and use the exact title, or pass `list_id`.
 
 ## Limitations
 
+- A repeat (daily, yearly and so on) cannot be set or changed. Things 3.25 has
+  no repeat setting in its AppleScript dictionary, its URL scheme or its
+  Shortcuts actions. `add_todo`, `add_project`, `update_todo` and
+  `update_project` refuse arguments whose names start with `repeat`, `recur` or
+  `rrule`, and change nothing. Create the item without them, then select it in
+  Things and choose Items > Repeat.
 - Areas and tags cannot be renamed.
 - `update_project` cannot set a reminder or move a project to This Evening.
 - Headings can be created only together with a new project (`add_project`).
@@ -1001,6 +1012,7 @@ Compared with rossshannon/things3-mcp:
   headings.
 - To-dos under a project heading show their project and heading.
 - Repeating templates are listed and marked `Repeating: yes`.
+- The create and update tools refuse arguments that try to set a repeat.
 - Failures set `isError` in the MCP result.
 - Replies say "to-do" where the reference says "todo".
 - Eleven additional tools: `search_logbook`, `complete_items`,

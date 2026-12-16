@@ -8,7 +8,7 @@ const tools = @import("tools.zig");
 const audit = @import("audit.zig");
 
 pub const server_name = "things3-mcp";
-pub const server_version = "0.2.1";
+pub const server_version = "0.2.2";
 const instructions = "Interact with the Things 3 task management app";
 
 /// Newest first. We answer with the client's version when we know it,
@@ -197,6 +197,12 @@ test "initialize negotiates the protocol version" {
     try expectResponse(
         \\{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}
     , &.{ "\"id\":1", "\"protocolVersion\":\"2025-03-26\"", "\"name\":\"things3-mcp\"" });
+}
+
+test "initialize advertises the server name and version" {
+    try expectResponse(
+        \\{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+    , &.{"\"serverInfo\":{\"name\":\"" ++ server_name ++ "\",\"version\":\"" ++ server_version ++ "\"}"});
 }
 
 test "tools/list includes every tool" {

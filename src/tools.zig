@@ -115,6 +115,20 @@ const Args = struct {
         return error.InvalidArgument;
     }
 
+    /// Fails if the caller tried to set a repeat. Things offers no way to do
+    /// that from outside the app, and ignoring the argument would look like
+    /// success.
+    fn refuseRepeat(a: *Args) !void {
+        const map = a.map orelse return;
+        for (map.keys()) |key| {
+            for ([_][]const u8{ "repeat", "recur", "rrule" }) |prefix| {
+                if (std.ascii.startsWithIgnoreCase(key, prefix)) {
+                    return a.fail("'{s}' is not supported: Things does not let other apps set a repeat. Nothing was changed. Leave it out, then set the repeat in Things with Items > Repeat.", .{key});
+                }
+            }
+        }
+    }
+
     fn string(a: *Args, name: []const u8) !?[]const u8 {
         const v = a.get(name) orelse return null;
         return switch (v) {
@@ -556,6 +570,7 @@ fn location(ctx: *Context, arena: Allocator, out: *Writer, id: []const u8) ![]co
 }
 
 fn addTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
+    try args.refuseRepeat();
     const title = try args.requiredString("title");
     const evening = isEvening(try args.string("when"));
     const reminder = try reminderTime(args);
@@ -597,6 +612,7 @@ fn addTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
 }
 
 fn addProject(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
+    try args.refuseRepeat();
     const title = try args.requiredString("title");
     const headings = try headingsArg(args);
     if (headings.len > 0 or isEvening(try args.string("when"))) {
@@ -641,6 +657,7 @@ fn updateWhen(args: *Args, comptime evening_ok: bool) !?applescript.When {
 }
 
 fn updateTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
+    try args.refuseRepeat();
     const id = try args.requiredString("id");
     const evening = isEvening(try args.string("when"));
     const reminder = try reminderTime(args);
@@ -690,6 +707,7 @@ fn updateTodo(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Resul
 }
 
 fn updateProject(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
+    try args.refuseRepeat();
     const list: ?applescript.ProjectList = if (try args.string("list_name")) |name| blk: {
         if (std.ascii.eqlIgnoreCase(name, "inbox") or std.ascii.eqlIgnoreCase(name, "logbook")) {
             return args.fail("Projects cannot be moved to Inbox or Logbook. To move to Logbook, mark the project as completed instead.", .{});
@@ -1312,6 +1330,7 @@ const clear_when = " null moves the item to Anytime, clearing its start date.";
 const when_description = "When to schedule: today, tomorrow, evening (This Evening), anytime, someday, or a date in YYYY-MM-DD format.";
 const update_when_description = when_description ++ clear_when;
 const project_update_when_description = "When to schedule: today, tomorrow, anytime, someday, or a date in YYYY-MM-DD format." ++ clear_when;
+const repeat_note = " Cannot set a repeat (e.g. yearly): tell the user to set it in Things with Items > Repeat.";
 const url_note = " Uses the Things URL scheme.";
 
 pub const all = [_]Tool{
@@ -1418,7 +1437,7 @@ pub const all = [_]Tool{
     },
     .{
         .name = "add_todo",
-        .description = "Create a new to-do in Things.",
+        .description = "Create a new to-do in Things." ++ repeat_note,
         .input_schema =
         \\{"type":"object","properties":{
         \\"title":{"type":"string","description":"Title of the to-do"},
@@ -1447,7 +1466,7 @@ pub const all = [_]Tool{
     },
     .{
         .name = "add_project",
-        .description = "Create a new project in Things.",
+        .description = "Create a new project in Things." ++ repeat_note,
         .input_schema =
         \\{"type":"object","properties":{
         \\"title":{"type":"string","description":"Title of the project"},
@@ -1471,7 +1490,7 @@ pub const all = [_]Tool{
     },
     .{
         .name = "update_todo",
-        .description = "Update an existing to-do in Things.",
+        .description = "Update an existing to-do in Things." ++ repeat_note,
         .input_schema =
         \\{"type":"object","properties":{
         \\"id":{"type":"string","description":"ID of the to-do to update."},
@@ -1506,7 +1525,7 @@ pub const all = [_]Tool{
     },
     .{
         .name = "update_project",
-        .description = "Update an existing project in Things.",
+        .description = "Update an existing project in Things." ++ repeat_note,
         .input_schema =
         \\{"type":"object","properties":{
         \\"id":{"type":"string","description":"ID of the project to update"},
@@ -1874,4 +1893,24 @@ test "repeating templates count as area contents and update_todo finds them" {
     update.evening = true;
     try testing.expectError(error.InvalidArgument, updateTodoViaUrl(&ctx, arena, &args, &out.writer, update));
     try testing.expect(std.mem.find(u8, args.problem, "is a repeating to-do") != null);
+}
+
+const repeat_tools = [_][]const u8{ "add_todo", "add_project", "update_todo", "update_project" };
+
+test "create and update tools refuse repeat arguments before anything else" {
+    // `title` and `id` are left out on purpose: should the check ever go
+    // missing, the call still fails there and never writes to Things.
+    for (repeat_tools) |name| {
+        for ([_][]const u8{ "repeat", "repeating", "Recurrence", "recurrence_rule", "rrule" }) |key| {
+            var buf: [64]u8 = undefined;
+            const args = try std.mem.print(&buf, "{{\"{s}\":\"yearly\"}}", .{key});
+            try expectFixtureCall(.{ .name = name, .args = args }, .failed, &.{ key, "Nothing was changed", "Items > Repeat" }, &.{});
+        }
+    }
+}
+
+test "create and update tools say that they cannot set a repeat" {
+    for (repeat_tools) |name| {
+        try std.testing.expect(std.mem.find(u8, find(name).?.description, "Cannot set a repeat") != null);
+    }
 }
