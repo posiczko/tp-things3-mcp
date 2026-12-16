@@ -1,0 +1,59 @@
+# Format check, unit tests, an optimized build and a stdio smoke test on Apple
+# Silicon macOS. Things 3 runs only on Apple platforms, so there is no Linux
+# job. Nothing here needs Things: no tool is called, only listed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+  # From https://ziglang.org/download/index.json (0.17.1, aarch64-macos).
+  ZIG_SHA256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+
+jobs:
+  macos:
+    runs-on: macos-15 # Apple Silicon
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Zig ${{ env.ZIG_VERSION }} (pinned, checksum-verified)
+        run: |
+          tarball="zig-aarch64-macos-${ZIG_VERSION}.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" "https://ziglang.org/download/${ZIG_VERSION}/${tarball}"
+          echo "${ZIG_SHA256}  $RUNNER_TEMP/$tarball" | shasum -a 256 -c -
+          tar -xJf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-aarch64-macos-${ZIG_VERSION}" >> "$GITHUB_PATH"
+
+      - name: Toolchain version
+        run: zig version
+
+      - name: Format check
+        run: zig fmt --check src tools build.zig
+
+      - name: Unit tests
+        run: zig build test --summary all
+
+      - name: Optimized build
+        run: zig build -Doptimize=safe
+
+      - name: Smoke test (tools/list over stdio, without Things)
+        env:
+          THINGS3_MCP_AUDIT: "0"
+        run: |
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+            | ./zig-out/bin/things3-mcp \
+            | jq -e '[.result.tools[].name] | length > 0 and (["get_today", "add_todo"] - . == [])'

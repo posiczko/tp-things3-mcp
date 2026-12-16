@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An MCP server for Things 3 on macOS. It is a single Zig 0.17 binary
+An MCP server for Things 3 on macOS. It is a single Zig 0.17.1 binary
 (`things3-mcp`) that speaks JSON-RPC 2.0 over stdio and has no package
 dependencies. It links only the system `libsqlite3`, through hand-written
 `extern` declarations in `src/sqlite.zig`, with no headers and no translate-c.
@@ -100,5 +100,5 @@ How `tools.zig` is organised:
   stops the server at startup.
 - **ADRs.** Significant decisions go in `docs/adr/` as numbered ADRs, following
   the format of the existing ones.
-- **Commit hooks.** prek runs gitleaks, refuses env files and flags files over
+- **Commit hooks.** prek runs gitleaks and `zig fmt --check`, refuses env files and flags files over
   512 KB. The server needs no secrets or env file.

@@ -6,6 +6,13 @@ as Claude Desktop, Claude Code or ChatGPT read and change your to-dos, projects,
 areas and tags. The server is a single Zig binary of about 0.8 MB with no runtime
 and no package dependencies.
 
+> [!IMPORTANT]
+> This server can change and delete items in your Things database, and deleting
+> areas and tags is permanent. Back up your Things data first.
+>
+> **Use it at your own risk.** There is no warranty of any kind, express or
+> implied. See the [Disclaimer](#disclaimer).
+
 If you find this project helpful, consider supporting its development:
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/posiczko)
@@ -45,6 +52,7 @@ If you find this project helpful, consider supporting its development:
   - [Project layout](#project-layout)
   - [Differences from the reference server](#differences-from-the-reference-server)
 - [Development](#development)
+- [Disclaimer](#disclaimer)
 - [License](#license)
 
 ## Overview
@@ -81,7 +89,7 @@ find or file the matching items in Things.
 ## Requirements
 
 - macOS with Things 3 installed
-- Zig 0.17.0 to build (`brew install zig`)
+- Zig 0.17.1 to build (`brew install zig`)
 - For the `install-claude-code` step, the `claude` command on `PATH`
 
 ## Build and install
@@ -960,7 +968,7 @@ Call `get_projects` or `get_areas` and use the exact title, or pass `list_id`.
 
 | Layer | Technology |
 |-------|------------|
-| Language | Zig 0.17 (`std.Io`, `std.json`, `std.process`) |
+| Language | Zig 0.17.1 (`std.Io`, `std.json`, `std.process`) |
 | Protocol | MCP over stdio, JSON-RPC 2.0, protocol versions 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25 |
 | Reads | System `libsqlite3` through hand-written `extern` declarations, on a read-only connection |
 | Writes | AppleScript through `/usr/bin/osascript`, with values passed as arguments |
@@ -977,6 +985,8 @@ Architecture decisions are recorded in [`docs/adr/`](docs/adr/):
 
 ```text
 tp-things3-mcp/
+├── .github/workflows/
+│   └── ci.yml              format, test, build and smoke-test on macOS
 ├── build.zig               build, run, test, install and uninstall steps
 ├── build.zig.zon           package manifest
 ├── CHANGELOG.md            changes in each version
@@ -1039,21 +1049,50 @@ zig fmt src tools build.zig
 zig build test
 ```
 
-Git hooks guard against committing credentials. Install them once per clone:
+CI (`.github/workflows/ci.yml`) runs the same checks, an optimized build and a
+startup smoke test on Apple Silicon macOS, for pull requests and pushes to `main`.
+
+**Git hooks**
+
+[prek](https://prek.j178.dev), a drop-in replacement for pre-commit, runs the
+hooks in `.pre-commit-config.yaml`. Install them once per clone:
 
 ```sh
 brew install prek gitleaks actionlint zizmor
-prek install          # pre-commit and pre-push hooks from .pre-commit-config.yaml
-prek run --all-files  # optional: check the whole tree now
+prek install
 ```
 
-On commit, [gitleaks](https://github.com/gitleaks/gitleaks) scans the staged
-changes, private keys and env files are refused, and files over 512 KB are
-flagged. On push, gitleaks scans the whole history, and actionlint and zizmor
-check any GitHub Actions workflows.
+| When | Hook | What it does |
+|---|---|---|
+| Commit | gitleaks | Scans the staged changes for secrets |
+| Commit | `detect-private-key`, `forbid-env-files` | Refuse private keys and env files |
+| Commit, push | `check-added-large-files` | Refuses new files over 512 KB |
+| Commit | `check-merge-conflict` | Refuses conflict markers left over from a merge |
+| Commit | `zig-fmt` | Runs `zig fmt --check` on staged Zig files |
+| Push | gitleaks | Scans the whole history for secrets |
+| Push | actionlint, zizmor | Check the GitHub Actions workflows for mistakes and security problems |
+
+```sh
+prek run                                     # commit hooks on what is staged
+prek run --all-files                         # commit hooks on every tracked file
+prek run --all-files --stage pre-push        # push hooks
+```
+
+The hooks only check; they never change your files. When `zig-fmt` stops a
+commit, run `zig fmt src tools build.zig`, stage the result and commit again.
+The tests are not a hook: run them yourself, and CI runs them again along with
+the format check.
 
 Record significant or hard-to-reverse decisions as a new ADR in `docs/adr/`, and
 user-visible changes in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Disclaimer
+
+**Use this software at your own risk.** It is provided "as is", without warranty
+of any kind, express or implied. It lets an AI model change and delete items in
+your Things database, and a model can misread a request. Deleting areas and tags
+is permanent. Back up your Things data first, and review changes before you
+approve them in your client. The full terms are in the [MIT License](LICENSE).
 
 ## License
 

@@ -4,6 +4,17 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A GitHub Actions workflow checks formatting, runs the tests, builds the server
+  and smoke-tests it on Apple Silicon macOS.
+
+### Changed
+
+- Building needs Zig 0.17.1 or newer.
+
 ## [0.2.3] - 2026-12-16
 
 ### Added
