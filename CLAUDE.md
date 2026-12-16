@@ -26,8 +26,8 @@ zig test src/main.zig -lc -lsqlite3 --test-filter "isBuiltinList"
 when you want to run only some tests.
 
 You can drive the server by hand by piping JSON lines to it. Send `initialize`
-first, then `tools/call`. The README's "Verify the build" and "Command-line use"
-sections show how. Read-only tools such as `get_areas` are safe to run against
+first, then `tools/call`. The README's "Verify by hand" section
+shows how. Read-only tools such as `get_areas` are safe to run against
 the user's real Things data. Write tools (`add_*`, `update_*`, `delete_*`,
 `complete_*` and so on) change the user's actual Things database. Don't run
 them unless the user asks.
@@ -90,11 +90,15 @@ How `tools.zig` is organised:
   Things, also add its name to `changing_tools` in `audit.zig`. Read tools are
   logged with only the size of their result, so the contents of the user's
   lists never reach the log. Then document the tool in the README, including
-  the tool count in the Overview.
+  the tool count in Features, and add its name to the smoke test in
+  `.github/workflows/ci.yml`.
 - **New source files.** Add a reference to the `test {}` block in `main.zig`
   so their tests run.
-- **Version number.** It appears in two places, `build.zig.zon` and
-  `mcp.server_version`. Change both together.
+- **Version number.** It appears in `build.zig.zon`, `mcp.server_version` and the
+  badge at the top of the README. Change all three together. `zig build` checks
+  the first two, and CI checks the badge.
+- **Releases.** Pushing a `v*` tag runs `release.yml`, which needs a
+  `CHANGELOG.md` section for that version.
 - **Environment variables.** The server reads `THINGSDB`, `XDG_STATE_HOME`,
   `THINGS3_MCP_AUDIT` and `THINGS3_MCP_AUDIT_FILE`. An invalid audit setting
   stops the server at startup.

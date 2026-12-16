@@ -8,6 +8,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Where to run
+        type: choice
+        options: [github-hosted, self-hosted]
 
 permissions:
   contents: read
@@ -23,12 +28,28 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-15 # Apple Silicon
+    # GitHub's Mac, unless the repository variable CI_RUNNER, or the choice made
+    # for a manual run, says self-hosted: then the maintainer's own. GitHub has
+    # no "whichever is free". Pull requests always use GitHub's, so that code
+    # from a fork does not run on the maintainer's Mac. A pull request can change
+    # this file, so the repository must also require approval for outside
+    # contributors' workflows.
+    runs-on: ${{ fromJSON(github.event_name != 'pull_request' && (inputs.runner || vars.CI_RUNNER) == 'self-hosted' && '["self-hosted", "macOS", "ARM64"]' || '"macos-15"') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      # build.zig already fails when build.zig.zon and mcp.server_version differ.
+      - name: Documented version matches build.zig.zon
+        run: |
+          version=$(sed -nE 's/^ *\.version = "([^"]+)".*/\1/p' build.zig.zon)
+          test -n "$version"
+          grep -qF -- "badge/Version-${version}-" README.md || {
+            echo "::error file=README.md::expected the version badge to say ${version}"
+            exit 1
+          }
 
       - name: Install Zig ${{ env.ZIG_VERSION }} (pinned, checksum-verified)
         run: |
@@ -54,6 +75,9 @@ jobs:
         env:
           THINGS3_MCP_AUDIT: "0"
         run: |
-          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+          expected="add_project add_tags add_todo complete_items create_area create_tag delete_areas delete_items delete_tags get_anytime get_areas get_inbox get_logbook get_projects get_random_anytime get_random_inbox get_random_todos get_recent get_someday get_tagged_items get_tags get_today get_todos get_trash get_upcoming move_todos remove_tags search_advanced search_items search_logbook search_todos show_item uncomplete_items update_project update_todo"
+          actual=$(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
             | ./zig-out/bin/things3-mcp \
-            | jq -e '[.result.tools[].name] | length > 0 and (["get_today", "add_todo"] - . == [])'
+            | jq -r '[.result.tools[].name] | sort | join(" ")')
+          echo "$actual"
+          test "$actual" = "$expected"

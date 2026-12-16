@@ -1,10 +1,37 @@
+<div align="center">
+
 # things3-mcp
 
-A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for
-[Things 3](https://culturedcode.com/things/) on macOS. It lets an MCP client such
-as Claude Desktop, Claude Code or ChatGPT read and change your to-dos, projects,
-areas and tags. The server is a single Zig binary of about 0.8 MB with no runtime
-and no package dependencies.
+![Version](https://img.shields.io/badge/Version-0.2.3-1565C0?style=for-the-badge)
+![Zig](https://img.shields.io/badge/Zig-0.17.1-F7A41D?style=for-the-badge&logo=zig&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-macOS_system_library-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-stdio-6E56CF?style=for-the-badge)
+![macOS](https://img.shields.io/badge/macOS-Things_3-000000?style=for-the-badge&logo=apple&logoColor=white)
+![Read and write](https://img.shields.io/badge/Access-read_and_write-C62828?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge)
+
+**An MCP server that lets Claude and other AI clients read and change your Things 3 to-dos, projects, areas and tags.**
+
+<a href="#quick-start">Quick Start</a> · <a href="#features">Features</a> · <a href="#tools-at-a-glance">Tools</a> · <a href="#tool-reference">Reference</a> · <a href="#limitations">Limitations</a> · <a href="#troubleshooting">Troubleshooting</a>
+
+</div>
+
+<!-- Preview image or GIF goes here once one exists. -->
+
+## Concept
+
+> Plan, capture and tidy your to-dos in plain language, and have the changes
+> made in Things itself.
+
+`things3-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP) server for [Things 3](https://culturedcode.com/things/) on macOS. An MCP
+client such as Claude Code, Claude Desktop or ChatGPT starts it, and through it
+reads and changes your to-dos, projects, areas and tags. The server is a single
+Zig binary of about 0.8 MB with no runtime and no package dependencies.
+
+> [!NOTE]
+> The server itself makes no network requests. The **client** you connect it to
+> does: what a tool returns goes to that client and to the AI model behind it.
 
 > [!IMPORTANT]
 > This server can change and delete items in your Things database, and deleting
@@ -13,78 +40,79 @@ and no package dependencies.
 > **Use it at your own risk.** There is no warranty of any kind, express or
 > implied. See the [Disclaimer](#disclaimer).
 
+## Support This Project
+
 If you find this project helpful, consider supporting its development:
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/posiczko)
 
+## Features
+
+| Feature | Description |
+|---------|-------------|
+| 35 tools | Built-in lists, search, Logbook search, random samples, creating and updating items, batch changes, and managing areas and tags |
+| Reads without Things running | Reads query the Things database directly, on a read-only connection |
+| Text arrives unchanged | Values are passed to AppleScript as arguments and never inserted into the script source |
+| Checklists, headings, reminders and This Evening | Set through the Things URL scheme, then confirmed in the database |
+| Batch changes | Complete, reopen, delete, move or tag several items in one call; an item that fails does not stop the others |
+| Guarded deletes | Deleting an area that still has items, or a tag with child tags, needs `force` |
+| Repeating items | Listed and marked, and protected from changes that would affect every future occurrence |
+| Forgiving arguments | Lists, numbers and booleans sent as strings are accepted; invalid dates and values are reported |
+| Compatible tool names | 24 tools keep the names and parameters of [rossshannon/things3-mcp](https://github.com/rossshannon/things3-mcp) |
+| Audit log | Every tool call is logged locally; for reads, only the size of the result |
+| One small binary | No Node, no Python, no package dependencies; uses the SQLite that ships with macOS |
+| One-step client setup | Build steps register the server with Claude Code, Claude Desktop and ChatGPT/Codex |
+
+## Quick Start
+
+From the repository root, with Zig 0.17.1 installed:
+
+```bash
+zig build install-claude-code -Doptimize=safe
+```
+
+Then start a **new** Claude Code session and ask "What's on my plate today?"
+
+<details>
+<summary>Other clients, and what the command does</summary>
+
+- `install-claude-code` builds the server, copies it to
+  `~/.local/bin/things3-mcp` and registers it with Claude Code at user scope
+  under the name `things`.
+- For Claude Desktop use `zig build install-claude-desktop -Doptimize=safe`,
+  and for ChatGPT desktop or the Codex CLI
+  `zig build install-chatgpt -Doptimize=safe`.
+- The first time a tool changes something, macOS asks whether the client may
+  control Things3. Choose Allow.
+- See [Client configuration](#client-configuration) for details and for
+  registering by hand.
+
+</details>
+
 ## Contents
 
-- [Overview](#overview)
 - [Requirements](#requirements)
+- [Download a release](#download-a-release)
 - [Build and install](#build-and-install)
-  - [Build steps](#build-steps)
-  - [Verify the build](#verify-the-build)
 - [Client configuration](#client-configuration)
-  - [Install steps](#install-steps)
-  - [Manual configuration](#manual-configuration)
-  - [Environment variables](#environment-variables)
-  - [macOS and Things permissions](#macos-and-things-permissions)
-- [Example requests](#example-requests)
+- [Using the server](#using-the-server)
+- [Tools at a glance](#tools-at-a-glance)
 - [Tool reference](#tool-reference)
-  - [Argument formats](#argument-formats)
-  - [Item layout](#item-layout)
-  - [Results and errors](#results-and-errors)
-  - [Built-in lists](#built-in-lists)
-  - [Random samples](#random-samples)
-  - [Projects, areas and tags](#projects-areas-and-tags)
-  - [Search](#search)
-  - [Logbook search](#logbook-search)
-  - [Creating items](#creating-items)
-  - [Updating items](#updating-items)
-  - [Batch changes](#batch-changes)
-  - [Managing areas and tags](#managing-areas-and-tags)
-  - [Error messages](#error-messages)
-- [Command-line use](#command-line-use)
+- [Error messages](#error-messages)
+- [Environment variables](#environment-variables)
 - [Audit log](#audit-log)
-- [Troubleshooting](#troubleshooting)
+- [Privacy and security](#privacy-and-security)
+- [How it works](#how-it-works)
 - [Limitations](#limitations)
-- [Implementation](#implementation)
-  - [Project layout](#project-layout)
-  - [Differences from the reference server](#differences-from-the-reference-server)
+- [Troubleshooting](#troubleshooting)
+- [Verify by hand](#verify-by-hand)
 - [Development](#development)
+- [Contributing](#contributing)
+- [Design decisions](#design-decisions)
+- [Differences from the reference server](#differences-from-the-reference-server)
+- [Credits](#credits)
 - [Disclaimer](#disclaimer)
 - [License](#license)
-
-## Overview
-
-The server provides 35 tools. Twenty-four of them are a port of
-[rossshannon/things3-mcp](https://github.com/rossshannon/things3-mcp) (Python)
-and keep its tool names and parameters. The other eleven cover batch changes, tag
-editing, Logbook search, and creating and deleting areas and tags; they are
-modelled on [urbanogardun/things3-mcp](https://github.com/urbanogardun/things3-mcp).
-
-It uses three interfaces to Things:
-
-- **Reads** query the Things SQLite database directly. The database is opened
-  read-only through the `libsqlite3` that ships with macOS. Reads work when
-  Things is not running.
-- **Writes** go through AppleScript, the write interface Things documents. Values
-  are passed to `osascript` as arguments and are never inserted into the script
-  source, so no escaping is involved and any text reaches Things unchanged.
-- **Checklists, headings, reminder times and This Evening** are not available in
-  Things' AppleScript dictionary. Requests that need them use the Things URL
-  scheme instead, and the server confirms the result in the database. See
-  [ADR 0001](docs/adr/0001-things-url-scheme-for-features-applescript-lacks.md).
-
-Every tool call is recorded in a local [audit log](#audit-log).
-
-A shout-out to [Johnny.Decimal](https://johnnydecimal.com), a system for
-organising your life with short numeric IDs, which integrates nicely with this
-server. Put the IDs in your area, project and to-do titles, such as
-`12.34 Car insurance`, and you can ask your client to "show everything open for
-12.34" or "add *Renew the policy* to 12.34". If your client can also read your
-JDex (the Johnny.Decimal index), it can look up the right ID there and use it to
-find or file the matching items in Things.
 
 ## Requirements
 
@@ -92,9 +120,32 @@ find or file the matching items in Things.
 - Zig 0.17.1 to build (`brew install zig`)
 - For the `install-claude-code` step, the `claude` command on `PATH`
 
-## Build and install
+## Download a release
 
-### Build steps
+[Releases](https://github.com/posiczko/tp-things3-mcp/releases) have a built
+binary for Apple Silicon Macs with macOS 15 or newer, so you don't need Zig.
+Download the `.tar.gz` and `SHA256SUMS` into the same folder, then run this
+there:
+
+```bash
+shasum -a 256 -c SHA256SUMS          # must say OK
+mkdir things3-mcp
+tar -xzf things3-mcp-*-macos-arm64.tar.gz -C things3-mcp
+mkdir -p ~/.local/bin
+cp things3-mcp/things3-mcp ~/.local/bin/
+xattr -d com.apple.quarantine ~/.local/bin/things3-mcp
+```
+
+The binary is not notarized by Apple, so macOS may refuse to open it. The
+`xattr` line removes the mark that macOS puts on downloaded files, which is what
+triggers the block. Run it only after the checksum says `OK`. If it answers
+`No such xattr`, the mark was not there and nothing needs doing.
+
+Then register the server with your client, as in
+[Manual configuration](#manual-configuration). The `zig build install-…` steps
+need a checkout of the source.
+
+## Build and install
 
 Run these from the repository root.
 
@@ -107,22 +158,6 @@ Run these from the repository root.
 | `zig build uninstall-local` | Removes it from `$HOME/.local/bin` |
 | `zig build install-claude-desktop -Doptimize=safe` | Installs the binary and registers it with a client; see [Install steps](#install-steps) |
 | `zig build clean` | Removes `zig-out` and `.zig-cache` |
-
-### Verify the build
-
-The following command sends two requests to the server. It lists your areas and
-changes nothing in Things. (The call is recorded in the [audit log](#audit-log).)
-
-```bash
-printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_areas","arguments":{}}}' \
-  | ./zig-out/bin/things3-mcp
-```
-
-The server prints two lines of JSON. The second contains text such as
-`Title: Work\nUUID: A4NstQgmdN3dRoZMjtys58`. A startup line on stderr shows the
-server version and the audit log path.
 
 ## Client configuration
 
@@ -217,31 +252,6 @@ newline-delimited JSON-RPC 2.0 messages to its stdin and read responses from its
 stdout. Diagnostics go to stderr. It implements `initialize`, `ping`,
 `tools/list` and `tools/call`.
 
-### Environment variables
-
-All variables are optional.
-
-| Variable | Description |
-|----------|-------------|
-| `THINGSDB` | Full path to the Things `main.sqlite` file. Needed only if the database is not found automatically. |
-| `HOME` | Set by macOS. Used to find the database under `~/Library/Group Containers/` and the audit log under `~/.local/state/`. |
-| `XDG_STATE_HOME` | Base directory for the audit log. Must be an absolute path; other values are ignored. Default: `~/.local/state`. |
-| `THINGS3_MCP_AUDIT` | `0`, `false` or `no` turns the audit log off. `1`, `true` or `yes` leaves it on, which is the default. Any other value stops the server at startup. |
-| `THINGS3_MCP_AUDIT_FILE` | Absolute path of the audit log file. Overrides the XDG location. A relative path stops the server at startup. |
-
-In Claude Desktop, pass variables with an `env` object:
-
-```json
-{
-  "mcpServers": {
-    "things": {
-      "command": "/Users/you/.local/bin/things3-mcp",
-      "env": { "THINGSDB": "/Users/you/path/to/main.sqlite" }
-    }
-  }
-}
-```
-
 ### macOS and Things permissions
 
 - **Automation.** The first time a tool creates or changes something, macOS asks
@@ -254,7 +264,13 @@ In Claude Desktop, pass variables with an `env` object:
 - **Database access.** If the client cannot read the Things group container,
   grant it Full Disk Access or set `THINGSDB`.
 
-## Example requests
+## Using the server
+
+1. Start a new client session. A Claude Code session that was already open does
+   not see a newly registered server. In Claude Code, `/mcp` shows the server's
+   status and its tools.
+2. Ask in plain language; the client picks the tool.
+3. Keep Things open if you want to change anything. Reads work without it.
 
 Users do not call tools directly. The client's model chooses the tools from the
 request. The tables below show requests and the tool calls they typically
@@ -314,6 +330,74 @@ produce. `<id>` stands for a UUID returned by an earlier call.
 
 Area, project and tag names must match exactly, including case and punctuation.
 `get_areas`, `get_projects` and `get_tags` return the exact names.
+
+### Johnny.Decimal
+
+A shout-out to [Johnny.Decimal](https://johnnydecimal.com), a system for
+organising your life with short numeric IDs, which integrates nicely with this
+server. Put the IDs in your area, project and to-do titles, such as
+`12.34 Car insurance`, and you can ask your client to "show everything open for
+12.34" or "add *Renew the policy* to 12.34". If your client can also read your
+JDex (the Johnny.Decimal index), it can look up the right ID there and use it to
+find or file the matching items in Things.
+
+## Tools at a glance
+
+These tools read and change nothing:
+
+| Tool | Answers |
+|---|---|
+| [`get_inbox`](#built-in-lists) | What is in the Inbox? |
+| [`get_today`](#built-in-lists) | What is in Today, overdue items included? |
+| [`get_upcoming`](#built-in-lists) | What is scheduled for a future date? |
+| [`get_anytime`](#built-in-lists) | What is in Anytime? |
+| [`get_someday`](#built-in-lists) | What is in Someday without a start date? |
+| [`get_logbook`](#built-in-lists) | What was completed recently? |
+| [`get_trash`](#built-in-lists) | What is in the Trash? |
+| [`get_random_inbox`](#random-samples) | A few random Inbox to-dos |
+| [`get_random_anytime`](#random-samples) | A few random Anytime items |
+| [`get_random_todos`](#random-samples) | A few random to-dos, optionally from one project |
+| [`get_todos`](#projects-areas-and-tags) | Which to-dos are open, in all or in one project? |
+| [`get_projects`](#projects-areas-and-tags) | Which projects are there? |
+| [`get_areas`](#projects-areas-and-tags) | Which areas are there? |
+| [`get_tags`](#projects-areas-and-tags) | Which tags are there? |
+| [`get_tagged_items`](#projects-areas-and-tags) | Which to-dos carry this tag? |
+| [`search_todos`](#search) | Which open items contain this text? |
+| [`search_items`](#search) | The same search as `search_todos` |
+| [`search_advanced`](#search) | Which items match this status, date, deadline, tag, area, project and type? |
+| [`get_recent`](#search) | What was created recently? |
+| [`show_item`](#search) | What is in this item or built-in list? |
+| [`search_logbook`](#logbook-search) | Which completed or canceled items match this text and date range? |
+
+These tools change your Things data:
+
+| Tool | Effect |
+|---|---|
+| [`add_todo`](#add_todo) | Creates a to-do |
+| [`add_project`](#add_project) | Creates a project, with to-dos and headings |
+| [`update_todo`](#update_todo) | Changes, moves, completes or cancels a to-do |
+| [`update_project`](#update_project) | Changes, moves, completes or cancels a project |
+| [`complete_items`](#batch-changes) | Completes to-dos and projects |
+| [`uncomplete_items`](#batch-changes) | Reopens completed or canceled items |
+| [`delete_items`](#batch-changes) | Moves to-dos and projects to the Trash |
+| [`move_todos`](#batch-changes) | Moves to-dos to a list, project or area |
+| [`add_tags`](#batch-changes) | Adds tags to items, keeping the existing ones |
+| [`remove_tags`](#batch-changes) | Removes tags from items |
+| [`create_area`](#managing-areas-and-tags) | Creates an area |
+| [`delete_areas`](#managing-areas-and-tags) | Deletes areas, permanently |
+| [`create_tag`](#managing-areas-and-tags) | Creates a tag |
+| [`delete_tags`](#managing-areas-and-tags) | Deletes tags, permanently |
+
+Which one to reach for:
+
+- **What to do now:** `get_today`.
+- **Finding an item by its text:** `search_todos`. For anything already
+  finished, use `search_logbook`.
+- **Overdue items, or a filter on dates, tags or areas:** `search_advanced`.
+- **One project with its headings:** `show_item`.
+- **The same change to several items:** the batch tools, not one update per item.
+- **Exact names for a move or a tag:** `get_projects`, `get_areas` and
+  `get_tags`.
 
 ## Tool reference
 
@@ -795,7 +879,7 @@ Deleting areas and tags is permanent. Things has no Trash for them.
 
 For this reason both tools refuse these cases unless `force` is `true`.
 
-### Error messages
+## Error messages
 
 | Message | Meaning |
 |---------|---------|
@@ -818,31 +902,29 @@ For this reason both tools refuse these cases unless `force` is `true`.
 | `Error: Things didn't apply the checklist, heading or reminder change. …` | See [Troubleshooting](#troubleshooting) |
 | `Error: could not open the Things database at …` | See `THINGSDB` and [Troubleshooting](#troubleshooting) |
 
-## Command-line use
+## Environment variables
 
-The server can be driven from a shell, which is useful for scripting and for
-checking a client setup. Each request is one line and each response is one line.
+All variables are optional.
 
-```bash
-BIN=./zig-out/bin/things3-mcp
-call() {  # usage: call <tool> '<json arguments>'
-  printf '%s\n' \
-    '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
-  | "$BIN" 2>/dev/null | tail -n 1 | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r["content"][0]["text"])'
+| Variable | Description |
+|----------|-------------|
+| `THINGSDB` | Full path to the Things `main.sqlite` file. Needed only if the database is not found automatically. |
+| `HOME` | Set by macOS. Used to find the database under `~/Library/Group Containers/` and the audit log under `~/.local/state/`. |
+| `XDG_STATE_HOME` | Base directory for the audit log. Must be an absolute path; other values are ignored. Default: `~/.local/state`. |
+| `THINGS3_MCP_AUDIT` | `0`, `false` or `no` turns the audit log off. `1`, `true` or `yes` leaves it on, which is the default. Any other value stops the server at startup. |
+| `THINGS3_MCP_AUDIT_FILE` | Absolute path of the audit log file. Overrides the XDG location. A relative path stops the server at startup. |
+
+In Claude Desktop, pass variables with an `env` object:
+
+```json
+{
+  "mcpServers": {
+    "things": {
+      "command": "/Users/you/.local/bin/things3-mcp",
+      "env": { "THINGSDB": "/Users/you/path/to/main.sqlite" }
+    }
+  }
 }
-
-call get_today '{}'
-call search_todos '{"query":"passport"}'
-call get_logbook '{"period":"1w","limit":5}'
-call add_todo '{"title":"Water the plants","when":"tomorrow"}'
-```
-
-To list every tool with its JSON Schema:
-
-```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-  | ./zig-out/bin/things3-mcp 2>/dev/null | python3 -m json.tool | less
 ```
 
 ## Audit log
@@ -886,6 +968,86 @@ grep -vE '"tool":"(get_|search_|show_)' ~/.local/state/things3-mcp/audit.log | j
 [Environment variables](#environment-variables) and
 [ADR 0002](docs/adr/0002-audit-log-of-tool-calls.md).
 
+## Privacy and security
+
+- **The database is never written directly.** It is opened with SQLite's
+  read-only flag. Changes are made by Things itself, through AppleScript and the
+  Things URL scheme.
+- **No script injection.** Values reach `osascript` as arguments and never become
+  part of the script source.
+- **No free-form SQL.** No tool accepts SQL.
+- **No network.** The server talks to its client only over stdin and stdout.
+- **No token to configure.** Updates through the URL scheme need the
+  authorization token of Things. The server reads it from the Things database
+  when it is needed.
+- **The audit log is readable only by you** (`0600`). It records the arguments
+  of every call, including titles, notes and search queries, but only the size
+  of what a read returned. See [Audit log](#audit-log).
+- **stdout carries protocol messages only.** Diagnostics go to stderr.
+- **What leaves your Mac is up to the client.** Tool results go to the MCP
+  client, which sends them to its AI model. That is outside this server's
+  control. If you sync with Things Cloud, Things syncs changes as usual.
+
+## How it works
+
+```text
+MCP client ──stdin──▶ main.zig ──▶ mcp.zig ──▶ tools.zig ──┬─▶ things_db.zig    reads (SQLite, read-only)
+           ◀─stdout──     │           │                    ├─▶ applescript.zig  writes (osascript)
+                          │       audit.zig                └─▶ url_scheme.zig   checklists, headings,
+                          │     (append line)                                   reminders, This Evening
+                          └── stderr: logs
+```
+
+It uses three interfaces to Things:
+
+- **Reads** query the Things SQLite database directly. The database is opened
+  read-only through the `libsqlite3` that ships with macOS. Reads work when
+  Things is not running.
+- **Writes** go through AppleScript, the write interface Things documents. Values
+  are passed to `osascript` as arguments and are never inserted into the script
+  source, so no escaping is involved and any text reaches Things unchanged.
+- **Checklists, headings, reminder times and This Evening** are not available in
+  Things' AppleScript dictionary. Requests that need them use the Things URL
+  scheme instead, and the server confirms the result in the database. See
+  [ADR 0001](docs/adr/0001-things-url-scheme-for-features-applescript-lacks.md).
+
+| Layer | Technology |
+|-------|------------|
+| Language | Zig 0.17.1 (`std.Io`, `std.json`, `std.process`) |
+| Protocol | MCP over stdio, JSON-RPC 2.0, protocol versions 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25 |
+| Reads | System `libsqlite3` through hand-written `extern` declarations, on a read-only connection |
+| Writes | AppleScript through `/usr/bin/osascript`, with values passed as arguments |
+| Checklists, headings, reminders, This Evening | Things URL scheme through `open -g`, confirmed in the database within 5 seconds |
+
+## Limitations
+
+- A repeat (daily, yearly and so on) cannot be set or changed. Things 3.25 has
+  no repeat setting in its AppleScript dictionary, its URL scheme or its
+  Shortcuts actions. `add_todo`, `add_project`, `update_todo` and
+  `update_project` refuse arguments whose names start with `repeat`, `recur` or
+  `rrule`, and change nothing. Create the item without them, then select it in
+  Things and choose Items > Repeat.
+- Areas and tags cannot be renamed.
+- `update_project` cannot set a reminder or move a project to This Evening.
+- Headings can be created only together with a new project (`add_project`).
+  A heading cannot be added to an existing project, and existing headings
+  cannot be renamed, moved or deleted. Things offers no way to do this:
+  its AppleScript dictionary has no headings, and its URL scheme creates
+  headings only inside a new project. Two undocumented `json` requests were
+  tested with Things 3.25 and ignored: a project `update` with a heading in
+  `items`, and a heading object with a `list-id`. To add a heading, create it
+  in Things; `add_todo` and `update_todo` can then put to-dos under it.
+- Changing the checklist, heading or reminder of an existing to-do requires
+  Enable Things URLs.
+- A URL-scheme creation is identified afterwards by its title and creation time.
+  If two items with the same title are created in the same second, the reply can
+  name the wrong one.
+- Things does not allow changing the dates or completion of a repeating to-do
+  through its URL scheme. `update_todo` refuses `evening` and `reminder_time`
+  for one, and `when` in the same call as a checklist or heading change. The
+  batch tools (`complete_items`, `uncomplete_items`, `delete_items`,
+  `move_todos`, `add_tags`, `remove_tags`) refuse repeating templates.
+
 ## Troubleshooting
 
 ### Reads work, but writes fail or have no effect
@@ -924,7 +1086,7 @@ values, in which case there was nothing to change.
 ### The client reports that the server failed to start
 
 - Use an absolute path to the binary, without `~` and not relative.
-- Run the command under [Verify the build](#verify-the-build). Any problem is
+- Run the command under [Verify by hand](#verify-by-hand). Any problem is
   printed to stderr.
 - Check `THINGS3_MCP_AUDIT` and `THINGS3_MCP_AUDIT_FILE`. An invalid value stops
   the server at startup with a message on stderr.
@@ -935,112 +1097,57 @@ values, in which case there was nothing to change.
 The project or area name did not match exactly, including case and punctuation.
 Call `get_projects` or `get_areas` and use the exact title, or pass `list_id`.
 
-## Limitations
+## Verify by hand
 
-- A repeat (daily, yearly and so on) cannot be set or changed. Things 3.25 has
-  no repeat setting in its AppleScript dictionary, its URL scheme or its
-  Shortcuts actions. `add_todo`, `add_project`, `update_todo` and
-  `update_project` refuse arguments whose names start with `repeat`, `recur` or
-  `rrule`, and change nothing. Create the item without them, then select it in
-  Things and choose Items > Repeat.
-- Areas and tags cannot be renamed.
-- `update_project` cannot set a reminder or move a project to This Evening.
-- Headings can be created only together with a new project (`add_project`).
-  A heading cannot be added to an existing project, and existing headings
-  cannot be renamed, moved or deleted. Things offers no way to do this:
-  its AppleScript dictionary has no headings, and its URL scheme creates
-  headings only inside a new project. Two undocumented `json` requests were
-  tested with Things 3.25 and ignored: a project `update` with a heading in
-  `items`, and a heading object with a `list-id`. To add a heading, create it
-  in Things; `add_todo` and `update_todo` can then put to-dos under it.
-- Changing the checklist, heading or reminder of an existing to-do requires
-  Enable Things URLs.
-- A URL-scheme creation is identified afterwards by its title and creation time.
-  If two items with the same title are created in the same second, the reply can
-  name the wrong one.
-- Things does not allow changing the dates or completion of a repeating to-do
-  through its URL scheme. `update_todo` refuses `evening` and `reminder_time`
-  for one, and `when` in the same call as a checklist or heading change. The
-  batch tools (`complete_items`, `uncomplete_items`, `delete_items`,
-  `move_todos`, `add_tags`, `remove_tags`) refuse repeating templates.
+The following command sends two requests to the server. It lists your areas and
+changes nothing in Things. (The call is recorded in the [audit log](#audit-log).)
 
-## Implementation
-
-| Layer | Technology |
-|-------|------------|
-| Language | Zig 0.17.1 (`std.Io`, `std.json`, `std.process`) |
-| Protocol | MCP over stdio, JSON-RPC 2.0, protocol versions 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25 |
-| Reads | System `libsqlite3` through hand-written `extern` declarations, on a read-only connection |
-| Writes | AppleScript through `/usr/bin/osascript`, with values passed as arguments |
-| Checklists, headings, reminders, This Evening | Things URL scheme through `open -g`, confirmed in the database within 5 seconds |
-
-Architecture decisions are recorded in [`docs/adr/`](docs/adr/):
-
-- [ADR 0001](docs/adr/0001-things-url-scheme-for-features-applescript-lacks.md):
-  use the Things URL scheme for features AppleScript lacks
-- [ADR 0002](docs/adr/0002-audit-log-of-tool-calls.md): keep a local audit log
-  of every tool call
-
-### Project layout
-
-```text
-tp-things3-mcp/
-├── .github/workflows/
-│   └── ci.yml              format, test, build and smoke-test on macOS
-├── build.zig               build, run, test, install and uninstall steps
-├── build.zig.zon           package manifest
-├── CHANGELOG.md            changes in each version
-├── LICENSE                 MIT license
-├── .pre-commit-config.yaml git hooks (see Development)
-├── config/
-│   ├── mcp.json            server entry registered by the install steps
-│   ├── mcp.example.json    every option, Claude Desktop format
-│   └── codex.example.toml  every option, ChatGPT and Codex format
-├── docs/adr/               architecture decision records
-├── tools/
-│   └── mcp_config.zig      build-time helper that edits a client's configuration
-└── src/
-    ├── main.zig            startup and the stdio loop
-    ├── mcp.zig             JSON-RPC and MCP protocol
-    ├── tools.zig           tool table, argument parsing, handlers
-    ├── things_db.zig       queries against the Things database
-    ├── sqlite.zig          libsqlite3 declarations
-    ├── format.zig          text rendering of items
-    ├── applescript.zig     writes through osascript
-    ├── url_scheme.zig      things:/// URLs
-    └── audit.zig           audit log
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_areas","arguments":{}}}' \
+  | ./zig-out/bin/things3-mcp
 ```
 
-### Differences from the reference server
+The server prints two lines of JSON. The second contains text such as
+`Title: Work\nUUID: A4NstQgmdN3dRoZMjtys58`. A startup line on stderr shows the
+server version and the audit log path.
 
-Compared with rossshannon/things3-mcp:
+The server can be driven from a shell, which is useful for scripting and for
+checking a client setup. Each request is one line and each response is one line.
 
-- `add_project` with `todos` creates them inside the project. The reference
-  creates them in the Inbox.
-- Text is passed through unchanged. The reference turns `+` and `%20` into
-  spaces, which alters titles such as "C++".
-- Invalid `when`, `deadline` and `period` values, and unknown list names in
-  updates, are reported. The reference ignores them.
-- `tags: []` clears tags, and `completed: false` or `canceled: false` reopens an
-  item.
-- `null` clears `notes`, `deadline` and `when` in the update tools.
-- `search_advanced` applies `start_date` as a date filter, honours `type`, and
-  takes a `project_uuid` filter.
-- `show_item` applies `query` and `filter_tags` to built-in lists.
-- `show_item` groups a project's to-dos under their headings and lists empty
-  headings.
-- To-dos under a project heading show their project and heading.
-- Repeating templates are listed and marked `Repeating: yes`.
-- The create and update tools refuse arguments that try to set a repeat.
-- Failures set `isError` in the MCP result.
-- Replies say "to-do" where the reference says "todo".
-- Eleven additional tools: `search_logbook`, `complete_items`,
-  `uncomplete_items`, `delete_items`, `move_todos`, `add_tags`, `remove_tags`,
-  `create_area`, `delete_areas`, `create_tag` and `delete_tags`.
-- Checklists, headings, reminder times and This Evening are supported.
-- Tool calls are recorded in an audit log.
+```bash
+BIN=./zig-out/bin/things3-mcp
+call() {  # usage: call <tool> '<json arguments>'
+  printf '%s\n' \
+    '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
+  | "$BIN" 2>/dev/null | tail -n 1 | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r["content"][0]["text"])'
+}
+
+call get_today '{}'
+call search_todos '{"query":"passport"}'
+call get_logbook '{"period":"1w","limit":5}'
+call add_todo '{"title":"Water the plants","when":"tomorrow"}'
+```
+
+To list every tool with its JSON Schema:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+  | ./zig-out/bin/things3-mcp 2>/dev/null | python3 -m json.tool | less
+```
 
 ## Development
+
+| Task | Command |
+|---|---|
+| Build | `zig build -Doptimize=safe` |
+| All tests | `zig build test --summary all` |
+| One test by name | `zig test src/main.zig -lc -lsqlite3 --test-filter "<name>"` |
+| Format | `zig fmt src tools build.zig` |
+| Format check | `zig fmt --check src tools build.zig` |
+| Full rebuild | `zig build clean`, then build again |
 
 Before submitting a change, format the code and run the tests:
 
@@ -1083,8 +1190,120 @@ commit, run `zig fmt src tools build.zig`, stage the result and commit again.
 The tests are not a hook: run them yourself, and CI runs them again along with
 the format check.
 
-Record significant or hard-to-reverse decisions as a new ADR in `docs/adr/`, and
-user-visible changes in [`CHANGELOG.md`](CHANGELOG.md).
+<details>
+<summary>Project structure</summary>
+
+```text
+tp-things3-mcp/
+├── .github/workflows/
+│   ├── ci.yml              format, test, build and smoke-test on macOS
+│   └── release.yml         build and publish a release from a version tag
+├── build.zig               build, run, test, install and uninstall steps
+├── build.zig.zon           package manifest
+├── CHANGELOG.md            changes in each version
+├── LICENSE                 MIT license
+├── .pre-commit-config.yaml git hooks (see Development)
+├── config/
+│   ├── mcp.json            server entry registered by the install steps
+│   ├── mcp.example.json    every option, Claude Desktop format
+│   └── codex.example.toml  every option, ChatGPT and Codex format
+├── docs/adr/               architecture decision records
+├── tools/
+│   └── mcp_config.zig      build-time helper that edits a client's configuration
+└── src/
+    ├── main.zig            startup and the stdio loop
+    ├── mcp.zig             JSON-RPC and MCP protocol
+    ├── tools.zig           tool table, argument parsing, handlers
+    ├── things_db.zig       queries against the Things database
+    ├── sqlite.zig          libsqlite3 declarations
+    ├── format.zig          text rendering of items
+    ├── applescript.zig     writes through osascript
+    ├── url_scheme.zig      things:/// URLs
+    └── audit.zig           audit log
+```
+
+</details>
+
+**Adding a tool**
+
+1. Add its handler and its entry in `all` in `src/tools.zig`: name, description,
+   JSON input schema and handler.
+2. If it changes Things, add its name to `changing_tools` in `src/audit.zig`.
+3. Never build AppleScript by string interpolation. Pass every value through
+   `Script.arg()`.
+4. Add its name to the smoke test in `.github/workflows/ci.yml`.
+5. Document it here, and update the tool count in [Features](#features).
+
+**Rules of the house**
+
+- The version lives in `build.zig.zon` and in `mcp.server_version`; change both,
+  or `zig build` fails. Then update the badge at the top of this file, which only
+  CI checks.
+- To release, give the version a section in `CHANGELOG.md`, wait for CI to pass
+  on `main`, then push a tag such as `v0.2.3`. `release.yml` tests and builds
+  that tag and publishes it. It stops if the tag, the version and the changelog
+  do not agree.
+- If you change behaviour that differs from the reference server, update
+  [Differences from the reference server](#differences-from-the-reference-server).
+
+## Contributing
+
+Changes are welcome under the project's [MIT License](LICENSE). For any change:
+
+- keep `zig build test` and `zig fmt --check src tools build.zig` passing;
+- write commit messages in the
+  [Conventional Commits](https://www.conventionalcommits.org) form;
+- record significant or hard-to-reverse decisions as a new ADR in `docs/adr/`,
+  and user-visible changes in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Design decisions
+
+Recorded as ADRs in [`docs/adr/`](docs/adr/):
+
+- [ADR 0001](docs/adr/0001-things-url-scheme-for-features-applescript-lacks.md):
+  use the Things URL scheme for features AppleScript lacks
+- [ADR 0002](docs/adr/0002-audit-log-of-tool-calls.md): keep a local audit log
+  of every tool call
+
+## Differences from the reference server
+
+Compared with rossshannon/things3-mcp:
+
+- `add_project` with `todos` creates them inside the project. The reference
+  creates them in the Inbox.
+- Text is passed through unchanged. The reference turns `+` and `%20` into
+  spaces, which alters titles such as "C++".
+- Invalid `when`, `deadline` and `period` values, and unknown list names in
+  updates, are reported. The reference ignores them.
+- `tags: []` clears tags, and `completed: false` or `canceled: false` reopens an
+  item.
+- `null` clears `notes`, `deadline` and `when` in the update tools.
+- `search_advanced` applies `start_date` as a date filter, honours `type`, and
+  takes a `project_uuid` filter.
+- `show_item` applies `query` and `filter_tags` to built-in lists.
+- `show_item` groups a project's to-dos under their headings and lists empty
+  headings.
+- To-dos under a project heading show their project and heading.
+- Repeating templates are listed and marked `Repeating: yes`.
+- The create and update tools refuse arguments that try to set a repeat.
+- Failures set `isError` in the MCP result.
+- Replies say "to-do" where the reference says "todo".
+- Eleven additional tools: `search_logbook`, `complete_items`,
+  `uncomplete_items`, `delete_items`, `move_todos`, `add_tags`, `remove_tags`,
+  `create_area`, `delete_areas`, `create_tag` and `delete_tags`.
+- Checklists, headings, reminder times and This Evening are supported.
+- Tool calls are recorded in an audit log.
+
+## Credits
+
+- [rossshannon/things3-mcp](https://github.com/rossshannon/things3-mcp)
+  (Python), the reference server: 24 of the tools are a port of it and keep its
+  tool names and parameters.
+- [urbanogardun/things3-mcp](https://github.com/urbanogardun/things3-mcp), the
+  model for the other eleven tools: batch changes, tag editing, Logbook search,
+  and creating and deleting areas and tags.
+- [things.py](https://github.com/thingsapi/things.py), whose reading of the
+  Things database the built-in lists follow.
 
 ## Disclaimer
 

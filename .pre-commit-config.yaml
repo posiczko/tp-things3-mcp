@@ -18,7 +18,7 @@ repos:
   - repo: local
     hooks:
       # Secrets in the staged diff (API keys, tokens, private keys, a pasted
-      # Things auth-token, ...). Scans the diff, so pass_filenames is off.
+      # password, ...). Scans the diff, so pass_filenames is off.
       - id: gitleaks
         name: gitleaks (staged changes)
         entry: gitleaks git --pre-commit --staged --redact --no-banner --verbose
@@ -58,8 +58,8 @@ repos:
         files: ^\.github/workflows/.*\.ya?ml$
         stages: [pre-push]
 
-      # The server needs no env file (the Things auth-token is read from the
-      # Things database), so one showing up here is a stray with secrets in it.
+      # The server reads no env file, so one showing up here is a stray that may
+      # hold secrets.
       - id: forbid-env-files
         name: forbid env files
         entry: env files hold credentials and must not be committed
