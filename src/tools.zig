@@ -329,7 +329,7 @@ fn getTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result 
     const project = try args.string("project_uuid");
     try validateProject(ctx, arena, out, project);
     const db = try ctx.database(out);
-    const items = try db.tasks(arena, .{ .type = .todo, .project = project });
+    const items = try db.tasks(arena, .{ .type = .todo, .project = project, .include_repeating = true });
     try db.loadChecklists(arena, items);
     return writeTasks(out, items, "No to-dos found");
 }
@@ -358,6 +358,7 @@ fn getProjects(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Resu
         .type = .project,
         .area = area,
         .status = if (include_completed) null else .incomplete,
+        .include_repeating = true,
     });
     if (projects.len == 0) {
         try out.writeAll("No projects found");
@@ -406,7 +407,7 @@ fn getTags(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
 fn getTaggedItems(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
     const tag = try args.requiredString("tag");
     const db = try ctx.database(out);
-    const items = try db.tasks(arena, .{ .type = .todo, .tag = tag });
+    const items = try db.tasks(arena, .{ .type = .todo, .tag = tag, .include_repeating = true });
     try db.loadChecklists(arena, items);
     return writeTasks(out, items, try arena.print("No items found with tag '{s}'", .{tag}));
 }
@@ -414,7 +415,7 @@ fn getTaggedItems(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !R
 fn searchTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
     const query = try args.requiredString("query");
     const db = try ctx.database(out);
-    const items = try db.tasks(arena, .{ .search = query });
+    const items = try db.tasks(arena, .{ .search = query, .include_repeating = true });
     try db.loadChecklists(arena, items);
     return writeTasks(out, items, try arena.print("No to-dos found matching '{s}'", .{query}));
 }
@@ -422,13 +423,13 @@ fn searchTodos(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Resu
 fn searchItems(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
     const query = try args.requiredString("query");
     const db = try ctx.database(out);
-    const items = try db.tasks(arena, .{ .search = query });
+    const items = try db.tasks(arena, .{ .search = query, .include_repeating = true });
     try db.loadChecklists(arena, items);
     return writeTasks(out, items, try arena.print("No items found matching '{s}'", .{query}));
 }
 
 fn searchAdvanced(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result {
-    var query: things.TaskQuery = .{ .type = .todo };
+    var query: things.TaskQuery = .{ .type = .todo, .include_repeating = true };
     if (try args.string("status")) |s| {
         query.status = std.meta.stringToEnum(things.Status, s) orelse
             return args.fail("'status' must be incomplete, completed or canceled", .{});
@@ -453,7 +454,7 @@ fn getRecent(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result
     const period = try args.requiredString("period");
     const days = try args.periodDays("period", period);
     const db = try ctx.database(out);
-    const recent = try db.tasks(arena, .{ .created_since = try daysModifier(arena, days), .order = .created_desc });
+    const recent = try db.tasks(arena, .{ .created_since = try daysModifier(arena, days), .include_repeating = true, .order = .created_desc });
     var items: std.ArrayList(things.Task) = .empty;
     for (recent) |t| if (t.type != .heading) try items.append(arena, t);
     try db.loadChecklists(arena, items.items);
@@ -486,7 +487,7 @@ fn showItem(ctx: *Context, arena: Allocator, args: *Args, out: *Writer) !Result 
             .project => {
                 try format.project(out, arena, db, t, false);
                 const headings = try db.tasks(arena, .{ .type = .heading, .project = t.uuid });
-                const todos = try db.tasks(arena, .{ .type = .todo, .project = t.uuid });
+                const todos = try db.tasks(arena, .{ .type = .todo, .project = t.uuid, .include_repeating = true });
                 try format.projectItems(out, headings, todos);
             },
             .todo, .heading => try format.todo(out, t),
@@ -765,6 +766,12 @@ fn resolveTargets(
             try failures.append(arena, .{ .id = id, .reason = "no to-do or project with this ID" });
             continue;
         };
+        // Completing, trashing or moving a template affects every future
+        // occurrence, so batches leave them alone.
+        if (t.repeating) {
+            try failures.append(arena, .{ .id = id, .reason = "is a repeating to-do or project; change it in Things" });
+            continue;
+        }
         const kind: applescript.ItemKind = switch (t.type) {
             .todo => .todo,
             .project => if (allow_projects) .project else {
@@ -1241,6 +1248,9 @@ fn updateTodoViaUrl(ctx: *Context, arena: Allocator, args: *Args, out: *Writer, 
     const db = try ctx.database(out);
     const todo = try db.task(arena, u.id) orelse return args.fail("No to-do with ID '{s}'", .{u.id});
     if (todo.type != .todo) return args.fail("'{s}' is not a to-do", .{u.id});
+    if (todo.repeating and (u.evening or u.when != null or u.reminder != null)) {
+        return args.fail("'{s}' is a repeating to-do, and Things does not allow changing 'when' or the reminder of one. Change its schedule in Things.", .{u.id});
+    }
 
     var heading_id: ?[]const u8 = null;
     var project: ?things.Db.Container = try resolveList(args, db, arena);
@@ -1736,4 +1746,132 @@ test "updateWhen maps null to Anytime" {
     try std.testing.expectEqual(applescript.When.anytime, (try updateWhen(&args, true)).?);
     var empty: Args = .{ .arena = arena, .map = null };
     try std.testing.expectEqual(@as(?applescript.When, null), try updateWhen(&empty, true));
+}
+
+/// A project (P) with an ordinary to-do (T1) and a repeating template (R1),
+/// and an area (A) holding only a repeating project template (RP). Templates
+/// carry the placeholder deadline Things gives them, the year 4001.
+const repeating_fixture =
+    \\CREATE TABLE TMTask (uuid TEXT PRIMARY KEY, type INTEGER, title TEXT, status INTEGER DEFAULT 0,
+    \\  start INTEGER, notes TEXT, area TEXT, project TEXT, heading TEXT, trashed INTEGER DEFAULT 0,
+    \\  startDate INTEGER, startBucket INTEGER, deadline INTEGER, deadlineSuppressionDate INTEGER,
+    \\  stopDate REAL, creationDate REAL, userModificationDate REAL, "index" INTEGER DEFAULT 0,
+    \\  todayIndex INTEGER, reminderTime INTEGER, rt1_recurrenceRule BLOB);
+    \\CREATE TABLE TMArea (uuid TEXT PRIMARY KEY, title TEXT, "index" INTEGER DEFAULT 0);
+    \\CREATE TABLE TMTag (uuid TEXT PRIMARY KEY, title TEXT, shortcut TEXT, parent TEXT, "index" INTEGER DEFAULT 0);
+    \\CREATE TABLE TMTaskTag (tasks TEXT, tags TEXT);
+    \\CREATE TABLE TMChecklistItem (uuid TEXT, task TEXT, title TEXT, status INTEGER, "index" INTEGER);
+    \\CREATE TABLE TMSettings (uriSchemeAuthenticationToken TEXT);
+    \\INSERT INTO TMArea (uuid, title) VALUES ('A', 'Home');
+    \\INSERT INTO TMTask (uuid, type, title, start) VALUES ('P', 1, 'Car', 1);
+    \\INSERT INTO TMTask (uuid, type, title, start, project) VALUES ('T1', 0, 'Wash car', 1, 'P');
+    \\INSERT INTO TMTask (uuid, type, title, start, project, deadline, rt1_recurrenceRule)
+    \\  VALUES ('R1', 0, 'Renew car insurance', 2, 'P', (4001 << 16) | (1 << 12) | (1 << 7), x'00');
+    \\INSERT INTO TMTask (uuid, type, title, start, area, deadline, rt1_recurrenceRule)
+    \\  VALUES ('RP', 1, 'Spring cleaning', 2, 'A', (4001 << 16) | (1 << 12) | (1 << 7), x'00');
+;
+
+const FixtureCall = struct { name: []const u8, args: []const u8 = "{}" };
+
+/// Runs a tool against `repeating_fixture` and checks its result and text.
+fn expectFixtureCall(c: FixtureCall, result: Result, present: []const []const u8, absent: []const []const u8) !void {
+    const testing = std.testing;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = dir_buf[0..try tmp.dir.realPath(testing.io, &dir_buf)];
+    const path = try std.fs.path.joinZ(arena, &.{ dir, "main.sqlite" });
+    try @import("sqlite.zig").createFixture(path, repeating_fixture);
+
+    var environ: std.process.Environ.Map = .init(testing.allocator);
+    defer environ.deinit();
+    try environ.put("THINGSDB", path);
+    var ctx: Context = .{ .io = testing.io, .gpa = testing.allocator, .environ = &environ };
+    defer ctx.deinit();
+
+    var out: Writer.Allocating = .init(arena);
+    const arguments = try json.parseFromSliceLeaky(json.Value, arena, c.args, .{});
+    const got = (try call(&ctx, arena, c.name, arguments, &out.writer)).?;
+    errdefer std.debug.print("{s} {s} returned:\n{s}\n", .{ c.name, c.args, out.written() });
+    try testing.expectEqual(result, got);
+    for (present) |s| try testing.expect(std.mem.find(u8, out.written(), s) != null);
+    for (absent) |s| try testing.expect(std.mem.find(u8, out.written(), s) == null);
+}
+
+test "repeating to-dos are listed, searchable and marked" {
+    const shown = [_][]const u8{ "UUID: R1", "Repeating: yes" };
+    // The placeholder deadline must not be printed.
+    const hidden = [_][]const u8{"Deadline:"};
+    try expectFixtureCall(.{ .name = "get_todos", .args = "{\"project_uuid\":\"P\"}" }, .ok, &(shown ++ .{"UUID: T1"}), &hidden);
+    try expectFixtureCall(.{ .name = "search_todos", .args = "{\"query\":\"insurance\"}" }, .ok, &shown, &hidden);
+    try expectFixtureCall(.{ .name = "search_advanced", .args = "{\"project_uuid\":\"P\"}" }, .ok, &shown, &hidden);
+    try expectFixtureCall(.{ .name = "show_item", .args = "{\"id\":\"R1\"}" }, .ok, &shown, &hidden);
+    try expectFixtureCall(.{ .name = "show_item", .args = "{\"id\":\"P\"}" }, .ok, &.{ "- Wash car", "- Renew car insurance (repeating)" }, &.{});
+    try expectFixtureCall(.{ .name = "get_projects" }, .ok, &.{ "UUID: RP\nRepeating: yes", "UUID: P" }, &.{"UUID: P\nRepeating"});
+    try expectFixtureCall(.{ .name = "get_areas", .args = "{\"include_items\":true}" }, .ok, &.{"- Spring cleaning (repeating)"}, &.{});
+}
+
+test "ordinary to-dos are not marked as repeating" {
+    try expectFixtureCall(.{ .name = "show_item", .args = "{\"id\":\"T1\"}" }, .ok, &.{"UUID: T1"}, &.{"Repeating"});
+}
+
+test "repeating templates stay out of the built-in lists and deadline filters" {
+    for ([_][]const u8{ "get_today", "get_upcoming", "get_anytime", "get_someday", "get_random_todos" }) |name| {
+        try expectFixtureCall(.{ .name = name }, .ok, &.{}, &.{ "UUID: R1", "UUID: RP" });
+    }
+    for ([_][]const u8{ "future", "past", ">2026-01-01" }) |deadline| {
+        var buf: [64]u8 = undefined;
+        const args = try std.mem.print(&buf, "{{\"deadline\":\"{s}\"}}", .{deadline});
+        try expectFixtureCall(.{ .name = "search_advanced", .args = args }, .ok, &.{}, &.{"UUID: R1"});
+    }
+}
+
+test "batch tools refuse repeating templates with the reason" {
+    for ([_][]const u8{ "complete_items", "uncomplete_items", "delete_items" }) |name| {
+        try expectFixtureCall(.{ .name = name, .args = "{\"ids\":[\"R1\"]}" }, .failed, &.{"R1: is a repeating to-do"}, &.{});
+    }
+    try expectFixtureCall(.{ .name = "move_todos", .args = "{\"ids\":[\"R1\"],\"list_id\":\"P\"}" }, .failed, &.{"R1: is a repeating to-do"}, &.{});
+}
+
+test "repeating templates count as area contents and update_todo finds them" {
+    const testing = std.testing;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = dir_buf[0..try tmp.dir.realPath(testing.io, &dir_buf)];
+    const path = try std.fs.path.joinZ(arena, &.{ dir, "main.sqlite" });
+    try @import("sqlite.zig").createFixture(path, repeating_fixture);
+    var environ: std.process.Environ.Map = .init(testing.allocator);
+    defer environ.deinit();
+    var ctx: Context = .{ .io = testing.io, .gpa = testing.allocator, .environ = &environ, .db = try things.Db.open(path) };
+    defer ctx.deinit();
+    var out: Writer.Allocating = .init(arena);
+
+    // delete_areas relies on this count to refuse areas that are not empty.
+    try testing.expectEqual(@as(i64, 1), try ctx.db.?.areaItemCount("A"));
+
+    var update: UrlTodoUpdate = .{
+        .id = "R1",
+        .evening = false,
+        .when = null,
+        .reminder = null,
+        .checklist = &.{"Compare quotes"},
+        .append_checklist = &.{},
+        .heading = null,
+    };
+    // The fixture has no auth token, so an accepted update stops there and
+    // no URL is ever opened.
+    var args: Args = .{ .arena = arena, .map = null };
+    try testing.expectError(error.Reported, updateTodoViaUrl(&ctx, arena, &args, &out.writer, update));
+    try testing.expect(std.mem.find(u8, out.written(), "no URL authorization token") != null);
+
+    update.evening = true;
+    try testing.expectError(error.InvalidArgument, updateTodoViaUrl(&ctx, arena, &args, &out.writer, update));
+    try testing.expect(std.mem.find(u8, args.problem, "is a repeating to-do") != null);
 }

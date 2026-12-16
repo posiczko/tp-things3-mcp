@@ -10,6 +10,7 @@ pub const separator = "\n\n---\n\n";
 
 pub fn todo(w: *Writer, t: things.Task) Writer.Error!void {
     try w.print("Title: {s}\nUUID: {s}\nType: {s}", .{ t.title, t.uuid, t.type.label() });
+    if (t.repeating) try w.writeAll("\nRepeating: yes");
     if (t.status) |s| try w.print("\nStatus: {t}", .{s});
     if (t.start) |s| try w.print("\nList: {s}", .{s.label()});
     if (t.start_date) |d| try w.print("\nStart Date: {s}", .{d});
@@ -35,10 +36,11 @@ pub fn todo(w: *Writer, t: things.Task) Writer.Error!void {
 
 pub fn project(w: *Writer, arena: Allocator, db: things.Db, p: things.Task, include_items: bool) !void {
     try w.print("Title: {s}\nUUID: {s}", .{ p.title, p.uuid });
+    if (p.repeating) try w.writeAll("\nRepeating: yes");
     if (p.area_title) |a| try w.print("\nArea: {s}", .{a});
     if (nonEmpty(p.notes)) |n| try w.print("\nNotes: {s}", .{n});
     if (include_items) {
-        const items = try db.tasks(arena, .{ .type = .todo, .project = p.uuid });
+        const items = try db.tasks(arena, .{ .type = .todo, .project = p.uuid, .include_repeating = true });
         try titleList(w, "Tasks", items);
     }
 }
@@ -55,13 +57,13 @@ pub fn projectItems(w: *Writer, headings: []const things.Task, todos: []const th
             try w.writeAll("\n\nTasks:");
             loose_started = true;
         }
-        try w.print("\n- {s}", .{t.title});
+        try titleLine(w, t);
     }
     for (headings) |h| {
         try w.print("\n\nHeading: {s}", .{h.title});
         for (todos) |t| {
             const under = t.heading_uuid orelse continue;
-            if (std.mem.eql(u8, under, h.uuid)) try w.print("\n- {s}", .{t.title});
+            if (std.mem.eql(u8, under, h.uuid)) try titleLine(w, t);
         }
     }
 }
@@ -76,8 +78,8 @@ fn hasHeading(headings: []const things.Task, uuid: []const u8) bool {
 pub fn area(w: *Writer, arena: Allocator, db: things.Db, a: things.Area, include_items: bool) !void {
     try w.print("Title: {s}\nUUID: {s}", .{ a.title, a.uuid });
     if (include_items) {
-        try titleList(w, "Projects", try db.tasks(arena, .{ .type = .project, .area = a.uuid }));
-        try titleList(w, "Tasks", try db.tasks(arena, .{ .type = .todo, .area = a.uuid }));
+        try titleList(w, "Projects", try db.tasks(arena, .{ .type = .project, .area = a.uuid, .include_repeating = true }));
+        try titleList(w, "Tasks", try db.tasks(arena, .{ .type = .todo, .area = a.uuid, .include_repeating = true }));
     }
 }
 
@@ -86,7 +88,7 @@ pub fn tag(w: *Writer, arena: Allocator, db: things.Db, t: things.Tag, include_i
     if (t.shortcut) |s| if (s.len > 0) try w.print("\nShortcut: {s}", .{s});
     if (t.parent_title) |p| try w.print("\nParent: {s}", .{p});
     if (include_items) {
-        try titleList(w, "Tagged Items", try db.tasks(arena, .{ .type = .todo, .tag = t.title }));
+        try titleList(w, "Tagged Items", try db.tasks(arena, .{ .type = .todo, .tag = t.title, .include_repeating = true }));
     }
 }
 
@@ -103,7 +105,12 @@ pub fn taskList(w: *Writer, items: []const things.Task) Writer.Error!void {
 fn titleList(w: *Writer, heading: []const u8, items: []const things.Task) Writer.Error!void {
     if (items.len == 0) return;
     try w.print("\n\n{s}:", .{heading});
-    for (items) |item| try w.print("\n- {s}", .{item.title});
+    for (items) |item| try titleLine(w, item);
+}
+
+fn titleLine(w: *Writer, t: things.Task) Writer.Error!void {
+    try w.print("\n- {s}", .{t.title});
+    if (t.repeating) try w.writeAll(" (repeating)");
 }
 
 fn joined(w: *Writer, parts: []const []const u8) Writer.Error!void {

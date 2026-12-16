@@ -116,3 +116,20 @@ pub const Stmt = struct {
         return try gpa.dupe(u8, ptr[0..len]);
     }
 };
+
+/// Creates a database at `path` from `sql`. Tests only: the server itself
+/// never opens a database for writing.
+pub fn createFixture(path: [:0]const u8, sql: [:0]const u8) !void {
+    const c = struct {
+        const SQLITE_OPEN_READWRITE = 0x00000002;
+        const SQLITE_OPEN_CREATE = 0x00000004;
+        extern "c" fn sqlite3_exec(db: *Handle, sql: [*:0]const u8, callback: ?*const anyopaque, arg: ?*anyopaque, errmsg: ?*?[*:0]u8) c_int;
+    };
+    var handle: ?*Handle = null;
+    defer _ = sqlite3_close_v2(handle);
+    if (sqlite3_open_v2(path.ptr, &handle, c.SQLITE_OPEN_READWRITE | c.SQLITE_OPEN_CREATE, null) != SQLITE_OK) return error.SqliteOpen;
+    if (c.sqlite3_exec(handle.?, sql.ptr, null, null, null) != SQLITE_OK) {
+        std.debug.print("fixture failed: {s}\n", .{sqlite3_errmsg(handle)});
+        return error.SqliteStep;
+    }
+}

@@ -345,8 +345,12 @@ line. The `UUID` is the value to pass as `id` to the update tools.
 Things stores scheduled items in Someday with a start date. An item due to start
 tomorrow therefore shows `List: Someday` together with a `Start Date`.
 
-Repeating to-dos appear once Things has created the next occurrence. The
-repeating templates themselves are not listed.
+Things stores a repeating to-do or project as a template, and copies each
+occurrence from it. Templates are returned by `get_todos`, `get_projects`, the
+searches, `get_recent`, `get_tagged_items`, `get_trash` and `show_item`, with
+the line `Repeating: yes`; lists of titles add `(repeating)`. The current
+occurrence, if there is one, is listed separately. Templates are left out of the
+other built-in lists and the random samples, and have no `Deadline:` line.
 
 ### Results and errors
 
@@ -732,6 +736,8 @@ Notes:
 - `add_tags` and `remove_tags` accept only tags that already exist, so a
   misspelled tag is reported and not applied. `get_tags` lists the existing tags.
 - Headings cannot be changed by these tools.
+- Repeating to-dos and projects are refused, because a change would affect every
+  future occurrence. Change them in Things.
 - Completing a project leaves its open to-dos open, and moving an open to-do
   into a completed project reopens the project. Both are the behaviour of
   Things itself.
@@ -779,6 +785,7 @@ For this reason both tools refuse these cases unless `force` is `true`.
 | `Error: No heading 'Design' in that project` | `heading` matched no heading in the destination project |
 | `Error: 'heading' needs a project, but 'Today' is a built-in list` | `update_todo` was given `heading` together with a `list_name` that is not a project |
 | `Error: 'reminder_time' needs a day: also pass 'when' …` | A reminder needs `when` set to a day or, for `update_todo`, an existing start date |
+| `Error: '…' is a repeating to-do, and Things does not allow changing 'when' or the reminder of one. …` | `update_todo` was asked to reschedule a repeating to-do. Change its schedule in Things. |
 | `Error: No project or area titled 'Webiste'. …` | A URL-scheme request named a project or area that does not exist |
 | `Completed 2 of 3 items. Failed: …` | A batch tool changed some items; the listed ones were skipped |
 | `Error: Area 'Home' already exists (ID: …)` | `create_area` and `create_tag` do not create duplicates |
@@ -924,7 +931,11 @@ Call `get_projects` or `get_areas` and use the exact title, or pass `list_id`.
 - A URL-scheme creation is identified afterwards by its title and creation time.
   If two items with the same title are created in the same second, the reply can
   name the wrong one.
-- Repeating to-do templates are not listed.
+- Things does not allow changing the dates or completion of a repeating to-do
+  through its URL scheme. `update_todo` refuses `evening` and `reminder_time`
+  for one, and `when` in the same call as a checklist or heading change. The
+  batch tools (`complete_items`, `uncomplete_items`, `delete_items`,
+  `move_todos`, `add_tags`, `remove_tags`) refuse repeating templates.
 
 ## Implementation
 
@@ -949,6 +960,7 @@ Architecture decisions are recorded in [`docs/adr/`](docs/adr/):
 tp-things3-mcp/
 ├── build.zig               build, run, test, install and uninstall steps
 ├── build.zig.zon           package manifest
+├── CHANGELOG.md            changes in each version
 ├── .pre-commit-config.yaml git hooks (see Development)
 ├── config/
 │   ├── mcp.json            server entry registered by the install steps
@@ -988,6 +1000,7 @@ Compared with rossshannon/things3-mcp:
 - `show_item` groups a project's to-dos under their headings and lists empty
   headings.
 - To-dos under a project heading show their project and heading.
+- Repeating templates are listed and marked `Repeating: yes`.
 - Failures set `isError` in the MCP result.
 - Replies say "to-do" where the reference says "todo".
 - Eleven additional tools: `search_logbook`, `complete_items`,
@@ -1018,7 +1031,8 @@ changes, private keys and env files are refused, and files over 512 KB are
 flagged. On push, gitleaks scans the whole history, and actionlint and zizmor
 check any GitHub Actions workflows.
 
-Record significant or hard-to-reverse decisions as a new ADR in `docs/adr/`.
+Record significant or hard-to-reverse decisions as a new ADR in `docs/adr/`, and
+user-visible changes in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

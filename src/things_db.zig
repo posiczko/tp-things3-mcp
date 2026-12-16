@@ -130,6 +130,8 @@ pub const Task = struct {
     reminder_time: ?[]const u8,
     tags: []const []const u8,
     has_checklist: bool,
+    /// A repeating template: the item Things copies each occurrence from.
+    repeating: bool = false,
     /// Populated only when items are requested.
     checklist: ?[]const ChecklistItem = null,
 };
@@ -270,9 +272,16 @@ pub const TaskQuery = struct {
     logged: bool = false,
     /// Matches title, notes or area title.
     search: ?[]const u8 = null,
+    /// Also return repeating templates. Off by default: Things keeps them out
+    /// of its built-in lists, although they are stored as Someday items.
+    include_repeating: bool = false,
     order: Order = .index,
     limit: ?usize = null,
 };
+
+/// Things gives repeating templates a placeholder deadline in the year 4001,
+/// which is neither shown nor matched by deadline filters.
+const deadline_sql = "CASE WHEN TASK.rt1_recurrenceRule IS NULL THEN TASK.deadline END";
 
 const task_select =
     \\SELECT
@@ -281,7 +290,10 @@ const task_select =
     \\  COALESCE(PROJECT.uuid, PROJECT_OF_HEADING.uuid),
     \\  COALESCE(PROJECT.title, PROJECT_OF_HEADING.title),
     \\  HEADING.title,
-    \\  TASK.startDate, TASK.deadline,
+    \\  TASK.startDate,
+    \\
+++ deadline_sql ++
+    \\,
     \\  CASE WHEN TASK.stopDate IS NOT NULL THEN datetime(TASK.stopDate, 'unixepoch', 'localtime') END,
     \\  CASE WHEN TASK.creationDate IS NOT NULL THEN datetime(TASK.creationDate, 'unixepoch', 'localtime') END,
     \\  TASK.todayIndex,
@@ -290,7 +302,8 @@ const task_select =
     \\     WHERE TT.tasks = TASK.uuid ORDER BY TAG."index")),
     \\  EXISTS (SELECT 1 FROM TMChecklistItem CI WHERE CI.task = TASK.uuid),
     \\  CASE WHEN TASK.reminderTime THEN printf('%02d:%02d', (TASK.reminderTime >> 26) & 31, (TASK.reminderTime >> 20) & 63) END,
-    \\  HEADING.uuid
+    \\  HEADING.uuid,
+    \\  TASK.rt1_recurrenceRule IS NOT NULL
     \\FROM TMTask TASK
     \\LEFT JOIN TMTask PROJECT ON TASK.project = PROJECT.uuid
     \\LEFT JOIN TMArea AREA ON TASK.area = AREA.uuid
@@ -365,7 +378,7 @@ pub const Db = struct {
         const w = &sql.writer;
 
         try w.writeAll(task_select);
-        try w.writeAll("WHERE TASK.rt1_recurrenceRule IS NULL\n");
+        try w.writeAll(if (q.include_repeating) "WHERE 1\n" else "WHERE TASK.rt1_recurrenceRule IS NULL\n");
 
         if (q.uuid) |uuid| {
             try w.writeAll("AND TASK.uuid = ?\n");
@@ -408,7 +421,7 @@ pub const Db = struct {
         else
             "AND TASK.deadlineSuppressionDate IS NULL\n");
         if (q.start_date) |f| try writeThingsDateFilter(w, "TASK.startDate", f);
-        if (q.deadline) |f| try writeThingsDateFilter(w, "TASK.deadline", f);
+        if (q.deadline) |f| try writeThingsDateFilter(w, deadline_sql, f);
         if (q.stop_date) |f| try writeUnixDateFilter(w, "TASK.stopDate", f);
         if (q.created_since) |modifier| {
             try w.writeAll("AND datetime(TASK.creationDate, 'unixepoch', 'localtime') > datetime('now', 'localtime', ?)\n");
@@ -476,6 +489,7 @@ pub const Db = struct {
                 .has_checklist = (stmt.int(17) orelse 0) != 0,
                 .reminder_time = try stmt.text(arena, 18),
                 .heading_uuid = try stmt.text(arena, 19),
+                .repeating = (stmt.int(20) orelse 0) != 0,
             });
         }
         return result.items;
@@ -506,13 +520,14 @@ pub const Db = struct {
     }
 
     /// Looks up any task (to-do, project or heading) regardless of status
-    /// or trash state.
+    /// or trash state, repeating templates included.
     pub fn task(db: Db, arena: Allocator, uuid: []const u8) !?Task {
         const found = try db.tasks(arena, .{
             .uuid = uuid,
             .status = null,
             .trashed = null,
             .context_trashed = null,
+            .include_repeating = true,
         });
         if (found.len == 0) return null;
         try db.loadChecklists(arena, found[0..1]);
@@ -615,11 +630,11 @@ pub const Db = struct {
         return null;
     }
 
-    /// Number of to-dos and projects directly in an area, excluding
-    /// trashed ones.
+    /// Number of to-dos and projects directly in an area, including
+    /// repeating templates but not trashed items.
     pub fn areaItemCount(db: Db, area_uuid: []const u8) !i64 {
         const stmt = try db.conn.prepare(
-            \\SELECT count(*) FROM TMTask WHERE area = ? AND trashed = 0 AND rt1_recurrenceRule IS NULL
+            \\SELECT count(*) FROM TMTask WHERE area = ? AND trashed = 0
         );
         defer stmt.deinit();
         try stmt.bindAll(&.{.{ .text = area_uuid }});
@@ -676,7 +691,7 @@ pub const Db = struct {
     }
 
     pub fn trash(db: Db, arena: Allocator) ![]Task {
-        return db.withChecklists(arena, try db.tasks(arena, .{ .trashed = true, .context_trashed = null, .status = null }));
+        return db.withChecklists(arena, try db.tasks(arena, .{ .trashed = true, .context_trashed = null, .status = null, .include_repeating = true }));
     }
 
     fn withChecklists(db: Db, arena: Allocator, items: []Task) ![]Task {
