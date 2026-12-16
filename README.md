@@ -70,6 +70,14 @@ It uses three interfaces to Things:
 
 Every tool call is recorded in a local [audit log](#audit-log).
 
+A shout-out to [Johnny.Decimal](https://johnnydecimal.com), a system for
+organising your life with short numeric IDs, which integrates nicely with this
+server. Put the IDs in your area, project and to-do titles, such as
+`12.34 Car insurance`, and you can ask your client to "show everything open for
+12.34" or "add *Renew the policy* to 12.34". If your client can also read your
+JDex (the Johnny.Decimal index), it can look up the right ID there and use it to
+find or file the matching items in Things.
+
 ## Requirements
 
 - macOS with Things 3 installed
@@ -972,6 +980,7 @@ tp-things3-mcp/
 ├── build.zig               build, run, test, install and uninstall steps
 ├── build.zig.zon           package manifest
 ├── CHANGELOG.md            changes in each version
+├── LICENSE                 MIT license
 ├── .pre-commit-config.yaml git hooks (see Development)
 ├── config/
 │   ├── mcp.json            server entry registered by the install steps
@@ -1048,4 +1057,4 @@ user-visible changes in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 
-Copyright Pawel Osiczko. The repository does not yet contain a license file.
+Copyright (c) 2026 Pawel Osiczko. Released under the [MIT License](LICENSE).
